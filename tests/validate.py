@@ -2996,14 +2996,20 @@ CORE_TRAEFIK_NAMES = {
                 # renders it on the wired provider).
                 "portcullis-mail-wellknown",
                 # core cli: the CLI API router on people.<domain> (Hub main reserves it).
-                "people-cli"},
+                "people-cli",
+                # HA Task 36 (Kubernetes only): Keycloak's machine endpoints and
+                # the forwardAuth loopback routers.
+                "keycloak-machine", "authloop-forward-auth", "authloop-forward-auth-ext", "authloop-group-gate"},
     "middlewares": {"vpn-required-path", "portcullis-groups-vpn", "portcullis-public-guard-vpn", "portal-vpn-path",
                     "directory-redirect", "hub-proxy-secret", "hub-cli-proxy-secret", "portal-path", "portcullis-auth", "portcullis-auth-console",
                     "portcullis-auth-ext", "portcullis-groups", "portcullis-public-guard", "portcullis-self", "portcullis-signout-guard"},
     "services": {"enroll", "forward-auth", "forward-auth-ext", "grafana-metrics", "group-gate", "hub", "hub-people", "hub-cli",
                  "keycloak", "lldap", "mcp-gate",
                  # The mail provider slot's well-known service (the Hub's).
-                 "portcullis-mail-wellknown"},
+                 "portcullis-mail-wellknown",
+                 # HA Task 36 (Kubernetes only): the loopback's services and
+                 # kcinternal's Keycloak service (final review I2).
+                 "authloop-forward-auth", "authloop-forward-auth-ext", "authloop-group-gate", "core-keycloak-internal-8080"},
 }
 APP_MIDDLEWARES = {"portcullis-auth", "portcullis-groups"}
 # Exactly core's traefik/dynamic/middlewares.yml (Hub fileMiddlewares;
@@ -3077,7 +3083,7 @@ def _interpolated(s: str) -> bool:
 def reserved_dns_name(name: str) -> bool:
     n = fold_key(name.strip()).rstrip(".")
     for c in (n, n.split(".", 1)[0]):
-        if c in CORE_SERVICES or c in CORE_ALIASES:
+        if c in CORE_SERVICES or c in CORE_ALIASES or c in KUBE_HA_CORE_NAMES:
             return True
         m = CORE_CONTAINER_RE.match(c)
         if m and m.group(1) in CORE_SERVICES:
@@ -9255,6 +9261,24 @@ KUBE_FILE_MIDDLEWARES = ["client-headers", "client-cert-pem", "rate-limit", "rat
 KUBE_FILE_SERVICES = ["group-gate", "forward-auth-ext", "mcp-gate"]
 KUBE_CORE_NAMES = ["hub", "keycloak", "hub-proxy-secret", "portcullis-auth-console", "strip-forwarded", "api", "noop",
                    "group-gate", "forward-auth-ext", "mcp-gate", "dashboard"]
+# HA-specific core names (Task 34): services, routers, and PVCs added by the HA plan that templates must not use.
+# Includes Kubernetes-only Services (like wg-people, traefik-metrics) that don't exist in Docker but could collide on k8s.
+KUBE_HA_CORE_NAMES = ["nodeadm", "frontdoor", "cnpg-operator", "keycloak-pods", "keycloak-internal", "alertmanager-peers",
+                      "portcullis-pg", "hub-state", "hub-backups", "portcullis-node", "portcullis-hub",
+                      "traefik-metrics", "traefik-vpn", "wg-edge", "wg-metrics", "wg-people",
+                      # Task 25: Vault's raft peers, the session store's pods and Sentinels, our CoreDNS DaemonSet.
+                      "vault-internal", "sessions-pods", "sessions-sentinel", "portcullis-dns-small",
+                      # Task 28 fix round 1: the CoreDNS DaemonSet's own ServiceAccount.
+                      "portcullis-dns",
+                      # Task 36 (final review): the gates' headless Services and
+                      # Keycloak's machine-endpoint IngressRoute.
+                      "group-gate-pods", "forward-auth-pods", "forward-auth-ext-pods", "keycloak-machine",
+                      # Ruling R36-15: the rebalancer (CronJob, ServiceAccount, NetworkPolicy).
+                      "descheduler",
+                      # Ruling R36-16: the Sentinels' client Service (ready endpoints only).
+                      "sessions-sentinel-ready",
+                      # Ruling R36-22b: Keycloak's DNS_PING record (headless Service).
+                      "keycloak-discovery"]
 KUBE_TLS_OPTIONS = ["default", "public@file", "protected@file", "protected-any@file"]
 KUBE_MAX_APP_PRIORITY = 1000
 _HOST_LABEL = "[a-z0-9]([a-z0-9-]*[a-z0-9])?"

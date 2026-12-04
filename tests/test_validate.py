@@ -5378,6 +5378,28 @@ class VPNTests(Case):
         errors = self.vpn_template(("env:\n", "env:\n  - key: PORTCULLIS_VPN_PORT\n    description: x\n"))
         self.assertError(errors, "PORTCULLIS_VPN_PORT is reserved")
 
+    def test_ha_r36_15_descheduler(self) -> None:
+        # Ruling R36-15: the rebalancer's CronJob / ServiceAccount /
+        # NetworkPolicy name is core's (the Hub's kubeHACoreNames mirrors it).
+        self.assertTrue(v.reserved_dns_name("descheduler") and v.reserved_dns_name("DESCHEDULER.example."))
+        # R36-16: the Sentinels' client Service (ready endpoints only).
+        self.assertTrue(v.reserved_dns_name("sessions-sentinel-ready"))
+        # R36-22b: Keycloak's DNS_PING record (the headless keycloak-discovery).
+        self.assertTrue(v.reserved_dns_name("keycloak-discovery"))
+
+    def test_ha_task36_names(self) -> None:
+        # HA Task 36 (final review): the gates' headless Services and the
+        # Kubernetes-only routers are core's (the Hub's kubeHACoreNames /
+        # coreTraefikNames mirror them).
+        for n in ("group-gate-pods", "forward-auth-pods", "forward-auth-ext-pods", "keycloak-machine"):
+            self.assertTrue(v.reserved_dns_name(n) and v.reserved_dns_name(n.upper() + ".example."), n)
+        for r in ("keycloak-machine", "authloop-forward-auth", "authloop-forward-auth-ext", "authloop-group-gate"):
+            self.assertIn(r, v.CORE_TRAEFIK_NAMES["routers"])
+            self.assertError(self.vpn_template(cedit=("traefik.http.routers.demo.", f"traefik.http.routers.{r}.")),
+                             f"router '{r}' is core's (reserved)")
+        for sv in ("authloop-forward-auth", "authloop-forward-auth-ext", "authloop-group-gate", "core-keycloak-internal-8080"):
+            self.assertIn(sv, v.CORE_TRAEFIK_NAMES["services"])
+
     def test_core_names(self) -> None:
         self.assertIn("wg", v.CORE_SERVICES)
         self.assertIn("wg_data", v.CORE_VOLUMES)
