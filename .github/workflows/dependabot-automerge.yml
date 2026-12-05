@@ -43,6 +43,9 @@ env:
   BASE_BRANCH: main
   # Every one must have succeeded on the PR head SHA.
   REQUIRED_WORKFLOWS: .github/workflows/lint.yml .github/workflows/test-apps.yml
+  # Minors of these wait for a manual merge (patches still merge): AdGuard
+  # Home 1.x may break things in a minor release (its v1.0.0 release notes).
+  MANUAL_MINOR_DEPS: adguard/adguardhome
 
 jobs:
   decide:

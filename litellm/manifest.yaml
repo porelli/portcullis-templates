@@ -26,6 +26,8 @@ auth:
 
     **Roles:** SSO users default to the read-only `internal_user_viewer` role. LLDAP groups are mapped to roles (`admin_litellm` → `proxy_admin`, `users_litellm` → `internal_user`), but that mapping needs the Keycloak `groups` claim in the LiteLLM client's tokens; until the client has the `groups` scope, SSO users get `internal_user_viewer` and an admin (logged in with the master key) promotes them in the UI. Users created before this change keep their existing role; review them under **Internal Users**.
 
+    **Version:** pinned to the LiteLLM 1.108 line (patches still update). From 1.109, free installs refuse new SSO accounts past five users, which would lock out everyone after the fifth person; the pin is re-evaluated before it moves.
+
     **Identity:** SSO users are keyed on `preferred_username` (the immutable LLDAP username). LiteLLM would otherwise attach an SSO login to any existing user with the same email, and LLDAP emails are user-editable, so the template maps the email attribute to a claim that is never sent: SSO users have no email in LiteLLM. Users created before this change that were keyed on their email need their `user_id` changed to the LLDAP username.
 
 env:
