@@ -1,6 +1,6 @@
 services:
   mealie:
-    image: ghcr.io/mealie-recipes/mealie:v3.30.0@sha256:90f83da6f3ab0a421efc827118a556168573930105f13fa3321768f42163d784
+    image: ghcr.io/mealie-recipes/mealie:v3.32.0@sha256:fcf6e2da559d9cc5f8409218c735a5d95d41ba3dfb1796013807acea8258a112
     # Runs as the image's app user (uid 911) from the start: the entrypoint
     # then skips its root-only usermod/chown/gosu step. mealie-perms has made
     # the data volume 911's.
@@ -91,7 +91,7 @@ services:
   # seed) and the users guard (guard.py), before the app listens. Fails
   # closed: the app doesn't start if this fails. Default network only.
   mealie-init:
-    image: ghcr.io/mealie-recipes/mealie:v3.30.0@sha256:90f83da6f3ab0a421efc827118a556168573930105f13fa3321768f42163d784
+    image: ghcr.io/mealie-recipes/mealie:v3.32.0@sha256:fcf6e2da559d9cc5f8409218c735a5d95d41ba3dfb1796013807acea8258a112
     user: "911:911"
     read_only: true
     tmpfs:
@@ -123,7 +123,7 @@ services:
   # declares VOLUME /app/data); hand it to uid 911 so nothing else runs as
   # root. Only chown, no network use.
   mealie-perms:
-    image: ghcr.io/mealie-recipes/mealie:v3.30.0@sha256:90f83da6f3ab0a421efc827118a556168573930105f13fa3321768f42163d784
+    image: ghcr.io/mealie-recipes/mealie:v3.32.0@sha256:fcf6e2da559d9cc5f8409218c735a5d95d41ba3dfb1796013807acea8258a112
     # A non-zero gid (mealie's group): Kubernetes refuses root's group 0.
     user: "0:911"
     read_only: true

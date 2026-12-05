@@ -4,7 +4,7 @@
 # no .well-known on the apex is needed. It is permanent: see auth.notes.
 services:
   synapse:
-    image: ghcr.io/element-hq/synapse:v1.164.2@sha256:f0df87cff259872637b4b5e5174b9977e5e3046dd421505407803b5e45c5f842
+    image: ghcr.io/element-hq/synapse:v1.166.0@sha256:2cdc84f1de4687af89e4b7b1fe7b5f93e0ee7913243b63f79b05319cb6a8f525
     # synapse-start.py renders homeserver.yaml (into the tmpfs, never the
     # data volume) from the environment, refuses to start on any missing or
     # malformed value, creates the signing key once in /data, pins
@@ -77,7 +77,7 @@ services:
   # service never runs as root. Only the top directory: Synapse owns what it
   # creates inside.
   synapse-init:
-    image: ghcr.io/element-hq/synapse:v1.164.2@sha256:f0df87cff259872637b4b5e5174b9977e5e3046dd421505407803b5e45c5f842
+    image: ghcr.io/element-hq/synapse:v1.166.0@sha256:2cdc84f1de4687af89e4b7b1fe7b5f93e0ee7913243b63f79b05319cb6a8f525
     # A non-zero gid (synapse's group): Kubernetes refuses root's group 0.
     user: "0:991"
     # Only while /data is not 991's yet (first start): afterwards root has
@@ -96,7 +96,7 @@ services:
     restart: "no"
 
   element:
-    image: vectorim/element-web:v1.12.33@sha256:b0aa4b5a4fc1afaaff62e2dbd0c92d57e2b20724f3ccb2fef53aae949088c3d2
+    image: vectorim/element-web:v1.12.36@sha256:8812792403c7b9f94c0cd433bd2eb8dd9f1eb8a7908261aece71c1d5e2540561
     # element-start.sh writes config.json (homeserver = this instance's
     # Synapse, no custom servers, SSO only) into the tmpfs, then runs the
     # image's nginx entrypoint. element-nginx.conf.template replaces the

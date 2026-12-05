@@ -1,6 +1,6 @@
 services:
   kanboard:
-    image: kanboard/kanboard:v1.2.57@sha256:637989624e5362af2b97bfb4be1936fb6b111ea7cbdffea0ae8bd3068dc84125
+    image: kanboard/kanboard:v1.2.58@sha256:51a912ecd3b6df0cca2cfb521edb2cb92462c59fff427a4938465178b1f54d19
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost/ -o /dev/null || exit 1"]
       interval: 30s
