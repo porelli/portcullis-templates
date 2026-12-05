@@ -2,7 +2,7 @@
 # netbird-dashboard is versioned separately.
 services:
   coturn:
-    image: coturn/coturn:4.18.0@sha256:bbefd3e1fdfdc0d58770fe01b581fd8b00d9f3a5580d00acb77cf719a6bc78e3
+    image: coturn/coturn:4.19.2@sha256:ccdbc51e6f072130b0fc9eebda21f8d026d0a25581746c52557e887818011a3f
     # Host networking: a TURN relay allocates its relay ports dynamically
     # from the media range and advertises them to peers as
     # <external IP>:<port>, so they must be the host's own ports (no NAT
@@ -47,7 +47,7 @@ services:
       COTURN_AUTH_SECRET: ${COTURN_AUTH_SECRET:?COTURN_AUTH_SECRET must be set}
 
   netbird-management:
-    image: netbirdio/management:0.83.2@sha256:e9336e426dbdcd8fc8c65cde3183ffaf4007ed9f128d868e9e4f4f8b923bec84
+    image: netbirdio/management:0.84.1@sha256:608c638914440799bf811bed9642ded3ffbd1f4294b5d70c69e8ac8cf867ef2e
     entrypoint: ["/bin/sh", "/etc/netbird/management-entrypoint.sh"]
     command: >
       --port 8011
@@ -94,7 +94,7 @@ services:
     restart: unless-stopped
 
   netbird-signal:
-    image: netbirdio/signal:0.83.2@sha256:075086a1b38cca814ec0699ec9aa509b6a0f078453f19ebac52934593fd5d6de
+    image: netbirdio/signal:0.84.1@sha256:01cd37b0c8a923d4b295a9ee57c540c46b815a67b064c37eaa2689c31b0ae5aa
     networks:
       - default
       - portcullis-proxy
