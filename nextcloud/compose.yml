@@ -153,7 +153,7 @@ services:
   # runs only under its compose profile; SQLite needs none. Default network
   # only. Never bump their major versions (dump and restore instead).
   nextcloud-mariadb:
-    image: mariadb:11.8.9@sha256:c4124d1afa875e47f2892edf26b482fa54f796e2f342d3717a04ca091a22a9bd
+    image: mariadb:13.1.2@sha256:396c449ce655b679f6abca2ecbcf7c2dfe1df233b3f22d83f2db17d5fcd1006c
     profiles: [db-mysql]
     user: "999:999"
     security_opt: [no-new-privileges:true]
