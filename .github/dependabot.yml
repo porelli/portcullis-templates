@@ -193,8 +193,14 @@ updates:
         update-types: ["minor", "patch"]
         patterns: ["*"]
     ignore:
-      # Playwright 1.65: its Chromium cancels Home Assistant's websocket
-      # handshakes and the sign-in e2e fails (2026-12-05, root cause open);
-      # 1.64.1 passes. Drop this once a newer release is checked.
+      # Playwright 1.65 (Chromium 158): Home Assistant's websocket never
+      # opens, so its sign-in e2e fails; 1.64.1 passes. Netlog (2026-12-05):
+      # the websocket's new TLS connection gets the `default` tier's optional
+      # client-certificate request (ERR_SSL_CLIENT_AUTH_CERT_NEEDED), Chromium
+      # hands it to the browser's certificate delegate and headless cancels
+      # the request (URL_REQUEST_DELEGATE_CERTIFICATE_REQUESTED -> CANCELLED);
+      # page loads on the same host continue without a certificate. Chromium's
+      # behaviour, not the test's or Home Assistant's (granting
+      # local-network-access changed nothing). Re-check on the next release.
       - dependency-name: "playwright"
         versions: [">= 1.65, < 1.66"]
