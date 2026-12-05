@@ -124,6 +124,11 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "mariadb"
         update-types: ["version-update:semver-major"]
+      # LiteLLM 1.109+ refuses new SSO accounts past five users on free
+      # installs, and 1.112's UI names SSO users by an id, not the username
+      # (the sign-in e2e fails): held at v1.108 until the user decides.
+      - dependency-name: "*berriai/litellm"
+        versions: [">= 1.109.0"]
       # LibreChat minors change its configuration schema and features
       # (render-config.mjs's locks): reviewed by hand; patches auto-merge.
       - dependency-name: "*librechat-ai/librechat"
