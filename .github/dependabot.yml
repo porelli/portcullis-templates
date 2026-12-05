@@ -3,7 +3,8 @@
 # under the docker-compose entry (tests/validate.py checks this).
 #
 # Upgrade constraints (see each manifest's auth.notes):
-#   - database majors (postgres, mysql, redis) are never bumped automatically;
+#   - database majors (postgres, mysql, mariadb, redis, mongo) are never bumped
+#     automatically;
 #   - GitLab and Nextcloud majors must follow the upstream upgrade path, so
 #     only minor/patch updates are proposed;
 #   - one PR per week for every template's minor / patch updates (multi-image
@@ -95,10 +96,23 @@ updates:
     # update-types don't is updated alone), so a major never holds the
     # auto-mergeable updates back. Multi-image apps (netbird, immich,
     # guacamole, headscale) move in lockstep inside the group.
+    # Images whose tags the auto-merge can't classify (no plain version
+    # first: version-6.7.9, smb-20261104, smbd-only-a3.24-s4.23-r0,
+    # 2026-07-14c-ls332, a build hash after the version) stay out of the
+    # group: in it they'd make the whole week's PR "unknown" (left for a
+    # human); alone, only they wait. porelli/firefox-sync is the user's own
+    # upstream: merged by hand once its release lists the digest.
     groups:
       templates-images:
         update-types: ["minor", "patch"]
         patterns: ["*"]
+        exclude-patterns:
+          - "fireflyiii/core"
+          - "mbentley/timemachine"
+          - "*servercontainers/samba"
+          - "linuxserver/dokuwiki"
+          - "plexinc/pms-docker"
+          - "*porelli/firefox-sync"
     ignore:
       - dependency-name: "postgres"
         update-types: ["version-update:semver-major"]
@@ -108,6 +122,19 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "mongo"
         update-types: ["version-update:semver-major"]
+      - dependency-name: "mariadb"
+        update-types: ["version-update:semver-major"]
+      # LiteLLM 1.109+ refuses new SSO accounts past five users on free
+      # installs, and 1.112's UI names SSO users by an id, not the username
+      # (the sign-in e2e fails): held at v1.108 until the user decides.
+      - dependency-name: "*berriai/litellm"
+        versions: [">= 1.109.0"]
+      # OxiCloud 0.10.1 changes its config and API (DATABASE_URL deprecated,
+      # OXICLOUD_ENABLE_AUTH removed, /api/{config,status} reworked): the
+      # template's setup check fails and the container stays unhealthy.
+      # Held at 0.10.0 until the template follows.
+      - dependency-name: "diocrafts/oxicloud"
+        versions: [">= 0.10.1"]
       # LibreChat minors change its configuration schema and features
       # (render-config.mjs's locks): reviewed by hand; patches auto-merge.
       - dependency-name: "*librechat-ai/librechat"
@@ -168,3 +195,9 @@ updates:
       python:
         update-types: ["minor", "patch"]
         patterns: ["*"]
+    ignore:
+      # Playwright 1.65: its Chromium cancels Home Assistant's websocket
+      # handshakes and the sign-in e2e fails (2026-12-05, root cause open);
+      # 1.64.1 passes. Drop this once a newer release is checked.
+      - dependency-name: "playwright"
+        versions: [">= 1.65, < 1.66"]

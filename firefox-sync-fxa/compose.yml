@@ -913,7 +913,7 @@ services:
   # this instance's own auth server, internally, and knows the accounts as
   # <uid>@<API host>.
   firefox-sync-fxa:
-    image: ghcr.io/porelli/firefox-sync:syncstorage-rs-postgres-0.25.2@sha256:e31d2d17d136f5e87ccd1c88ba6e53270c3c11d1c321d22d7d31c9ed5e3d623d
+    image: ghcr.io/porelli/firefox-sync:syncstorage-rs-postgres-0.25.2@sha256:524579d11501b6053b89a391f416d737e5e9fa9a9ac5c310c1a6240ace502604
     read_only: true
     tmpfs:
       - /tmp:size=256m
@@ -975,7 +975,7 @@ services:
   # One-shot, every start: the Sync migrations and this host's node, as in
   # firefox-sync/ (stopped as soon as its heartbeat answers).
   firefox-sync-fxa-migrate:
-    image: ghcr.io/porelli/firefox-sync:syncstorage-rs-postgres-0.25.2@sha256:e31d2d17d136f5e87ccd1c88ba6e53270c3c11d1c321d22d7d31c9ed5e3d623d
+    image: ghcr.io/porelli/firefox-sync:syncstorage-rs-postgres-0.25.2@sha256:524579d11501b6053b89a391f416d737e5e9fa9a9ac5c310c1a6240ace502604
     read_only: true
     tmpfs:
       - /tmp:size=256m

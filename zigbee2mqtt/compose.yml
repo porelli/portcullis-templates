@@ -6,7 +6,7 @@ services:
   # (devices:) or a network coordinator reached outbound, neither needs host
   # networking. z2m-start.sh applies the instance settings at every start.
   zigbee2mqtt:
-    image: ghcr.io/koenkk/zigbee2mqtt:2.14.3@sha256:fb4a6b0f6868ad1cd6a9996479802b2420e599c3463b62bbff8c8cd9a908f43a
+    image: ghcr.io/koenkk/zigbee2mqtt:2.14.4@sha256:c8148d9f81561af71078b4d74515911748366c32ca6e8a722923b6d2e53ec76a
     security_opt: [no-new-privileges:true]
     entrypoint: ["/bin/sh", "/portcullis/z2m-start.sh"]
     environment:
@@ -54,7 +54,7 @@ services:
   # zigbee2mqtt/# and homeassistant/#. Reachable from the host only through
   # the optional MQTT port (manifest ports, for Home Assistant).
   mosquitto:
-    image: eclipse-mosquitto:2.1.2-alpine@sha256:860aeb5d63ce509508f6dcfb2bc8a1c1dd2bc60555b562b45ce90e52d8dabb0f
+    image: eclipse-mosquitto:2.1.4-alpine@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
     security_opt: [no-new-privileges:true]
     volumes:
       - mosquitto-data:/mosquitto/data
@@ -69,7 +69,7 @@ services:
 
   # One-shot before every broker start: hashed password file + ACL.
   mosquitto-init:
-    image: eclipse-mosquitto:2.1.2-alpine@sha256:860aeb5d63ce509508f6dcfb2bc8a1c1dd2bc60555b562b45ce90e52d8dabb0f
+    image: eclipse-mosquitto:2.1.4-alpine@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]

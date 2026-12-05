@@ -94,7 +94,7 @@ settings:
         reserved: [root, bin, daemon, sys, adm, tty, disk, lp, kmem, wheel, floppy, mail, news, uucp, cron,
                    audio, cdrom, dialout, ftp, sshd, input, tape, video, netdev, kvm, games, shadow, www-data,
                    users, ntp, abuild, utmp, ping, nogroup, nobody, avahi, messagebus, catchlog, sync,
-                   shutdown, halt, guest, timemachine]
+                   shutdown, halt, guest, timemachine, klogd]
         reason: "isn't a valid Samba and Unix name"
       info:
         - {label: Connect, value: "smb://{value:connect_address}{port_suffix:TM_SMB:445}/{value:share_prefix}-{user}"}

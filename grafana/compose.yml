@@ -1,6 +1,6 @@
 services:
   dashboards:
-    image: grafana/grafana:13.3.0@sha256:488984b716c0862639f91a698adbe2862677a5a07bad42da5f03f3030883b205
+    image: grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
     # trust.sh adds the AI trust network (mcp-trust) to the allowlist below
     # while AI support is on, then runs the image's /run.sh.
     entrypoint: ["/bin/sh", "/portcullis/trust.sh"]

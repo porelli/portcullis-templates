@@ -36,7 +36,7 @@ MANIFEST="$(dirname "$COMPOSE")/manifest.yaml"
 
 FXA_IMAGE=ghcr.io/porelli/firefox-sync:fxa-mono-v1.350.0@sha256:0ec0804fe9a021496faffd78d64ae90c014ee4fa1b0ed228451e84df30a77d73
 ADMIN_IMAGE=ghcr.io/porelli/firefox-sync:admin-a3227424a9c6@sha256:34ad815d983a740e838eb277c6e59b5a09246b9a6dfd508d830e5b3b91c42918
-SYNC_IMAGE=ghcr.io/porelli/firefox-sync:syncstorage-rs-postgres-0.25.2@sha256:e31d2d17d136f5e87ccd1c88ba6e53270c3c11d1c321d22d7d31c9ed5e3d623d
+SYNC_IMAGE=ghcr.io/porelli/firefox-sync:syncstorage-rs-postgres-0.25.2@sha256:524579d11501b6053b89a391f416d737e5e9fa9a9ac5c310c1a6240ace502604
 SYNC_INIT_IMAGE=ghcr.io/porelli/firefox-sync:syncstorage-rs-postgres-init-0.25.1-20261124T171959@sha256:a43d7e844d66fa6cc48d7de027038b3f9029bf46c8740cbb445a7b2cab96f8d8
 PAIRING_IMAGE=ghcr.io/porelli/firefox-sync:fxa-channelserver-1.6.0@sha256:cfc3319d79ba46bdc7b32922170bbfa5ea5eec3cb6549519ac0996309f320f74
 MYSQL_IMAGE=mysql:9.7.4@sha256:1f2ca53a9e94ff9f1f313099fa7dc7fb2f72e180ca5b2ef83574031e451bbbf1
@@ -3251,7 +3251,14 @@ token_refused() {
     sleep 2
   done
   el=$(( $(date +%s) - t0 ))
-  pend=$(echo "SELECT COUNT(*) FROM ffs.pending_revocations WHERE uid = UNHEX('$3');" | mysql_root 2>&1)
+  # The admin UI revokes in Redis first and deletes the row after it: a
+  # refusal can be seen a moment before the row goes, so allow it 10 s.
+  local i
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    pend=$(echo "SELECT COUNT(*) FROM ffs.pending_revocations WHERE uid = UNHEX('$3');" | mysql_root 2>&1)
+    [ "$pend" = 0 ] && break
+    case "$code" in 4[0-9][0-9]) sleep 1 ;; *) break ;; esac
+  done
   case "$code" in
     4[0-9][0-9])
       [ "$pend" = 0 ] && pass "$1: $2's held access token refused by /v1/verify after ${el}s (HTTP $code, errno $(jget "$v" .errno)): the admin UI revoked it in Redis and took the account off ffs.pending_revocations" \

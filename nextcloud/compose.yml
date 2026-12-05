@@ -1,6 +1,6 @@
 services:
   nextcloud:
-    image: nextcloud:34.0.5-apache@sha256:515c072ea1cf82ece3503f301fdf75dd5a7148abcc8fa10aaefd5ec56643b703
+    image: nextcloud:34.0.6-apache@sha256:143c5910670b7364debbbbe99a82924d96dfe0a5fcc00c2c8639b366ffc4916c
     # The image runs executable *.sh files in
     # /docker-entrypoint-hooks.d/before-starting as www-data after its
     # install/upgrade step, at every start. Install a 0755 copy of the
@@ -106,7 +106,7 @@ services:
   # (writes hidden and refused). No metrics listener, no semantic search,
   # no OAuth / Login Flow, no background sync.
   nextcloud-mcp:
-    image: ghcr.io/cbcoutinho/nextcloud-mcp-server:0.205.3@sha256:c8b613f9f1c68db2997cbb2844a2d59839dab004b3f1714ef5fd81a43ee0b21a
+    image: ghcr.io/cbcoutinho/nextcloud-mcp-server:0.205.4@sha256:a318f2260ecfa7ae8e2e0308eb16fdca99176c7509ee73f104f0b1aee54dad57
     command: ["--port", "8000", "--transport", "streamable-http",
               "--enable-app", "webdav", "--enable-app", "sharing",
               "--enable-app", "calendar", "--enable-app", "contacts"]
@@ -136,7 +136,7 @@ services:
     restart: unless-stopped
 
   nextcloud-cron:
-    image: nextcloud:34.0.5-apache@sha256:515c072ea1cf82ece3503f301fdf75dd5a7148abcc8fa10aaefd5ec56643b703
+    image: nextcloud:34.0.6-apache@sha256:143c5910670b7364debbbbe99a82924d96dfe0a5fcc00c2c8639b366ffc4916c
     # Background jobs + admin group mapping (see cron.sh).
     user: www-data
     entrypoint: ["/bin/sh", "/portcullis/cron.sh"]
