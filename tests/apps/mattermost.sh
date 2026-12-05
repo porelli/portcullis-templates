@@ -97,7 +97,11 @@ else
 fi
 signup_probes "after mattermost-init"
 
-# The pinned plugins are installed and active (local-mode API)
+# The pinned plugins are installed and active (local-mode API). The helper
+# image is pulled first, quietly: a `docker run` that pulls prints "Unable to
+# find image ..." on stderr, which these 2>&1 captures would read as their
+# first line (when CI's image cache doesn't hold it).
+docker pull -q python:3.15.2-alpine@sha256:20a82dbc2783112ddb91d1534603f802d222a3e63e593cd002eb2ac534e70211 >/dev/null
 PLUGINS=$(docker run --rm -i --user 2000:2000 -v "portcullis_mattermost-data:/mattermost/data" --entrypoint python3 \
   python:3.15.2-alpine@sha256:20a82dbc2783112ddb91d1534603f802d222a3e63e593cd002eb2ac534e70211 - 2>&1 <<'PY' || true
 import http.client, json, socket
