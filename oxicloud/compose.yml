@@ -1,6 +1,6 @@
 services:
   oxicloud:
-    image: diocrafts/oxicloud:0.10.0@sha256:ef5174909d03f6197265dc87642fa621fdb43a176b1a16e2f1612bf29a982f79
+    image: diocrafts/oxicloud:0.10.1@sha256:e51843bdb8967ca825bc9b14dd3a35519591b52d4f9beadedd86646129077cf6
     security_opt: [no-new-privileges:true]
     mem_limit: 2g
     pids_limit: 512
@@ -46,9 +46,11 @@ services:
       - oxicloud-storage:/app/storage
       - ./certs/ca-bundle.crt:/etc/ssl/certs/portcullis-ca-bundle.crt:ro
     # Healthy (= routed by Traefik) only once the instance counts as
-    # initialized, i.e. the first-run setup endpoint is closed.
+    # initialized, i.e. the first-run setup endpoint is closed. 0.10.1
+    # retired /api/auth/status: the flag is the public /api/config's
+    # `initialized`.
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8086/api/auth/status | grep -q '\"initialized\":true'"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8086/api/config | grep -q '\"initialized\":true'"]
       interval: 15s
       timeout: 5s
       retries: 5
