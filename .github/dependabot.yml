@@ -6,7 +6,8 @@
 #   - database majors (postgres, mysql, redis) are never bumped automatically;
 #   - GitLab and Nextcloud majors must follow the upstream upgrade path, so
 #     only minor/patch updates are proposed;
-#   - multi-image apps are grouped so they move in lockstep;
+#   - one PR per week for every template's minor / patch / digest updates
+#     and one for the majors (multi-image apps move in lockstep in them);
 #   - AI companions are images of their template's compose.yml, tracked
 #     with it (gitea: docker.gitea.com/gitea-mcp-server, grafana:
 #     grafana/mcp-grafana, nextcloud: ghcr.io/cbcoutinho/nextcloud-mcp-server);
@@ -89,15 +90,17 @@ updates:
     open-pull-requests-limit: 10
     commit-message:
       prefix: "templates"
+    # One PR for every template's image majors (matched first: a group takes
+    # the dependencies of the first group they match) and one for the rest
+    # (patch, minor, digest-only), so a major never holds the auto-mergeable
+    # updates back. Multi-image apps (netbird, immich, guacamole, headscale)
+    # move in lockstep inside these groups.
     groups:
-      netbird:
-        patterns: ["netbirdio/*"]
-      immich:
-        patterns: ["*immich-app/immich-*"]
-      guacamole:
-        patterns: ["guacamole/*"]
-      headscale:
-        patterns: ["headscale/headscale", "*tale/headplane"]
+      templates-images-major:
+        update-types: ["major"]
+        patterns: ["*"]
+      templates-images:
+        patterns: ["*"]
     ignore:
       - dependency-name: "postgres"
         update-types: ["version-update:semver-major"]
@@ -150,27 +153,22 @@ updates:
       actions:
         patterns: ["*"]
 
-  - package-ecosystem: pip
-    directory: "/tests"
-    schedule:
-      interval: weekly
-      day: monday
-    commit-message:
-      prefix: "tests"
-    groups:
-      validator:
-        patterns: ["*"]
-
-  # Sign-in e2e (tests/e2e/requirements.in -> requirements.txt, hashed).
-  # A Playwright bump also changes the cached Chromium build (test-apps.yml
+  # The validator's Python deps (tests/requirements.txt) and the sign-in
+  # e2e (tests/e2e/requirements.in -> requirements.txt, hashed), one PR. A
+  # Playwright bump also changes the cached Chromium build (test-apps.yml
   # keys the browser cache on requirements.txt) and reruns every app's e2e.
   - package-ecosystem: pip
-    directory: "/tests/e2e"
+    directories:
+      - "/tests"
+      - "/tests/e2e"
     schedule:
       interval: weekly
       day: monday
     commit-message:
       prefix: "tests"
     groups:
-      signin-e2e:
+      python-major:
+        update-types: ["major"]
+        patterns: ["*"]
+      python:
         patterns: ["*"]
