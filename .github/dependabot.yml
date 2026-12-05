@@ -6,8 +6,8 @@
 #   - database majors (postgres, mysql, redis) are never bumped automatically;
 #   - GitLab and Nextcloud majors must follow the upstream upgrade path, so
 #     only minor/patch updates are proposed;
-#   - one PR per week for every template's minor / patch / digest updates
-#     and one for the majors (multi-image apps move in lockstep in them);
+#   - one PR per week for every template's minor / patch updates (multi-image
+#     apps move in lockstep in it); majors arrive one by one;
 #   - AI companions are images of their template's compose.yml, tracked
 #     with it (gitea: docker.gitea.com/gitea-mcp-server, grafana:
 #     grafana/mcp-grafana, nextcloud: ghcr.io/cbcoutinho/nextcloud-mcp-server);
@@ -90,16 +90,14 @@ updates:
     open-pull-requests-limit: 10
     commit-message:
       prefix: "templates"
-    # One PR for every template's image majors (matched first: a group takes
-    # the dependencies of the first group they match) and one for the rest
-    # (patch, minor, digest-only), so a major never holds the auto-mergeable
-    # updates back. Multi-image apps (netbird, immich, guacamole, headscale)
-    # move in lockstep inside these groups.
+    # One PR for every template's patch and minor updates; majors arrive as
+    # their own PRs (a dependency the group's patterns match but its
+    # update-types don't is updated alone), so a major never holds the
+    # auto-mergeable updates back. Multi-image apps (netbird, immich,
+    # guacamole, headscale) move in lockstep inside the group.
     groups:
-      templates-images-major:
-        update-types: ["major"]
-        patterns: ["*"]
       templates-images:
+        update-types: ["minor", "patch"]
         patterns: ["*"]
     ignore:
       - dependency-name: "postgres"
@@ -167,8 +165,6 @@ updates:
     commit-message:
       prefix: "tests"
     groups:
-      python-major:
-        update-types: ["major"]
-        patterns: ["*"]
       python:
+        update-types: ["minor", "patch"]
         patterns: ["*"]
