@@ -129,6 +129,12 @@ updates:
       # (the sign-in e2e fails): held at v1.108 until the user decides.
       - dependency-name: "*berriai/litellm"
         versions: [">= 1.109.0"]
+      # OxiCloud 0.10.1 changes its config and API (DATABASE_URL deprecated,
+      # OXICLOUD_ENABLE_AUTH removed, /api/{config,status} reworked): the
+      # template's setup check fails and the container stays unhealthy.
+      # Held at 0.10.0 until the template follows.
+      - dependency-name: "diocrafts/oxicloud"
+        versions: [">= 0.10.1"]
       # LibreChat minors change its configuration schema and features
       # (render-config.mjs's locks): reviewed by hand; patches auto-merge.
       - dependency-name: "*librechat-ai/librechat"
