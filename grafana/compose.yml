@@ -58,7 +58,7 @@ services:
   # which it forwards to Grafana over mcp-trust; Grafana trusts them from
   # that network only (trust.sh). No service-account token, no URL override.
   grafana-mcp:
-    image: grafana/mcp-grafana:2.2.0@sha256:697336440e34878f8e0b26a69675db8d7e97b4d0daec25ec5441c85ac6c60e81
+    image: grafana/mcp-grafana:2.4.0@sha256:63d4501d3166c2b9242d8a2b5b7df8892c59c6c477be3a2a61bcf8a252671f31
     entrypoint: ["/app/mcp-grafana"]
     # --allowed-hosts "*": the gate's Host is the Hub's per-instance alias
     # (a name compose.yml may not spell); every request needs the bearer
