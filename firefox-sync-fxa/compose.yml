@@ -39,7 +39,7 @@ services:
   # The accounts database (mysql:lts, MySQL 9.7; upstream's accounts code has
   # no PostgreSQL). The event scheduler as upstream's fxa-mysql.yml.
   fxa-db:
-    image: mysql:9.7.4@sha256:1f2ca53a9e94ff9f1f313099fa7dc7fb2f72e180ca5b2ef83574031e451bbbf1
+    image: mysql:9.7.4@sha256:c9a3824e69ce61f18b2573ec26639904bd83e772e922439523729983d0d12330
     user: "999:999"
     tmpfs:
       - /tmp:size=256m
@@ -68,7 +68,7 @@ services:
   # fxa-access-sync needs, so it runs after fxa-policy. Root stays with this
   # job, fxa-migrations and fxa-policy, none of them reachable.
   fxa-db-users:
-    image: mysql:9.7.4@sha256:1f2ca53a9e94ff9f1f313099fa7dc7fb2f72e180ca5b2ef83574031e451bbbf1
+    image: mysql:9.7.4@sha256:c9a3824e69ce61f18b2573ec26639904bd83e772e922439523729983d0d12330
     user: "10001:10001"
     read_only: true
     tmpfs:
@@ -160,7 +160,7 @@ services:
   # member's address (alice@exámple.org) can pass the allowlist. Root, like
   # fxa-db-users; not reachable.
   fxa-db-guard:
-    image: mysql:9.7.4@sha256:1f2ca53a9e94ff9f1f313099fa7dc7fb2f72e180ca5b2ef83574031e451bbbf1
+    image: mysql:9.7.4@sha256:c9a3824e69ce61f18b2573ec26639904bd83e772e922439523729983d0d12330
     user: "10001:10001"
     read_only: true
     tmpfs:
@@ -877,7 +877,7 @@ services:
   # emails) is mounted read-only at /portcullis by the Hub; the state of the
   # last applied run in fxa-access-state. The password only in MYSQL_PWD.
   fxa-access-sync:
-    image: mysql:9.7.4@sha256:1f2ca53a9e94ff9f1f313099fa7dc7fb2f72e180ca5b2ef83574031e451bbbf1
+    image: mysql:9.7.4@sha256:c9a3824e69ce61f18b2573ec26639904bd83e772e922439523729983d0d12330
     user: "10001:10001"
     group_add: ["10001"]
     read_only: true
