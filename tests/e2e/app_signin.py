@@ -987,7 +987,11 @@ class Flow:
             if stepped_up:
                 stepped_up = False
                 want = f"https://{host}{SIGNIN.get('path', '/')}"
-                if url != want:
+                # The page's own client-side route (Guacamole's /#/) is the
+                # same page: reopening it would cancel the app's first API
+                # calls mid-login (Guacamole then auto-creates the user twice:
+                # a duplicate-key error page, seen with Playwright 1.65).
+                if url != want and not ("#" not in want and url.split("#", 1)[0] == want):
                     try:
                         goto(page, want)
                     except PWError as e:

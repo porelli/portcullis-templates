@@ -73,6 +73,9 @@ tests:
     path: /#/sso
     login: ["button:has-text('Use single sign-on')", "button:has-text('Continue')", "button:has-text('Create account')"]
     fill:
+      # The web vault (2026.10) can land on /#/login instead of /#/sso: its
+      # "Use single sign-on" button wants the email first.
+      - {selector: "input[formcontrolname=email]", value: "{email}"}
       # Vaultwarden has no organisations behind SSO: its fixed SSO identifier.
       - {selector: "input[formcontrolname=identifier]", value: "00000000-01DC-01DC-01DC-000000000000"}
       # A new SSO user then sets the master password that encrypts the vault.
