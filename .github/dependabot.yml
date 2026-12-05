@@ -113,6 +113,9 @@ updates:
           - "linuxserver/dokuwiki"
           - "plexinc/pms-docker"
           - "*porelli/firefox-sync"
+          # Its minors wait for a manual merge (MANUAL_MINOR_DEPS in
+          # dependabot-automerge.yml): alone, so they never hold the group.
+          - "adguard/adguardhome"
     ignore:
       - dependency-name: "postgres"
         update-types: ["version-update:semver-major"]
@@ -125,8 +128,8 @@ updates:
       - dependency-name: "mariadb"
         update-types: ["version-update:semver-major"]
       # LiteLLM 1.109+ refuses new SSO accounts past five users on free
-      # installs, and 1.112's UI names SSO users by an id, not the username
-      # (the sign-in e2e fails): held at v1.108 until the user decides.
+      # installs, which breaks the multi-user model (user ruling 2026-12-05:
+      # pinned at v1.108.0, re-evaluate later; see litellm/compose.yml).
       - dependency-name: "*berriai/litellm"
         versions: [">= 1.109.0"]
       # OxiCloud 0.10.1 changes its config and API (DATABASE_URL deprecated,
