@@ -3251,7 +3251,14 @@ token_refused() {
     sleep 2
   done
   el=$(( $(date +%s) - t0 ))
-  pend=$(echo "SELECT COUNT(*) FROM ffs.pending_revocations WHERE uid = UNHEX('$3');" | mysql_root 2>&1)
+  # The admin UI revokes in Redis first and deletes the row after it: a
+  # refusal can be seen a moment before the row goes, so allow it 10 s.
+  local i
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    pend=$(echo "SELECT COUNT(*) FROM ffs.pending_revocations WHERE uid = UNHEX('$3');" | mysql_root 2>&1)
+    [ "$pend" = 0 ] && break
+    case "$code" in 4[0-9][0-9]) sleep 1 ;; *) break ;; esac
+  done
   case "$code" in
     4[0-9][0-9])
       [ "$pend" = 0 ] && pass "$1: $2's held access token refused by /v1/verify after ${el}s (HTTP $code, errno $(jget "$v" .errno)): the admin UI revoked it in Redis and took the account off ffs.pending_revocations" \
