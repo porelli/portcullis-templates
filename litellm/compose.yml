@@ -1,5 +1,9 @@
 services:
   litellm:
+    # Pinned to the 1.108 line (ruling 2026-12-05): LiteLLM 1.109+ refuses new SSO
+    # accounts past five users on free installs, which breaks the multi-user
+    # model (and 1.112's UI names SSO users by an id). Dependabot ignores
+    # >= 1.109 (.github/dependabot.yml) until this is re-evaluated.
     image: ghcr.io/berriai/litellm:1.108.25@sha256:228ebe23d6fe92beb56769f790e9467e13f46f324432a5a00166f6e3adfe392b
     environment:
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?LITELLM_MASTER_KEY must be set}

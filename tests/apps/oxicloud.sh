@@ -52,7 +52,7 @@ docker logs "portcullis-oxicloud-init-1" 2>&1 | tail -3 || true
 IP=$(app_container_ip "$APP_ID" "$SERVICE")
 wait_for_url "http://${IP}:8086/ready" 240 "$APP_ID" || docker logs "portcullis-${SERVICE}-1" 2>&1 | tail -40
 
-STATUS=$(curl -s "http://${IP}:8086/api/auth/status" 2>/dev/null || echo "{}")
+STATUS=$(curl -s "http://${IP}:8086/api/config" 2>/dev/null || echo "{}")
 if echo "$STATUS" | grep -q '"initialized":true'; then
   pass "instance initialized before first use: $STATUS"
 else

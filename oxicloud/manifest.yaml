@@ -22,7 +22,7 @@ auth:
   access_group: users_oxicloud
   admin_group: admin_oxicloud
   notes: |
-    Native OpenID Connect (OxiCloud 0.10.0) and nothing else: the login page redirects straight to Portcullis, and only members of the access group can sign in.
+    Native OpenID Connect (OxiCloud 0.10.1) and nothing else: the login page redirects straight to Portcullis, and only members of the access group can sign in.
 
     **OIDC only:** `OXICLOUD_AUTH_METHODS=oidc` turns password login, sign-up and the OPAQUE endpoints off, and OIDC hard-disables magic links.
 

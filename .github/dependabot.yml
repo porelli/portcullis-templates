@@ -113,6 +113,9 @@ updates:
           - "linuxserver/dokuwiki"
           - "plexinc/pms-docker"
           - "*porelli/firefox-sync"
+          # Its minors wait for a manual merge (MANUAL_MINOR_DEPS in
+          # dependabot-automerge.yml): alone, so they never hold the group.
+          - "adguard/adguardhome"
     ignore:
       - dependency-name: "postgres"
         update-types: ["version-update:semver-major"]
@@ -125,16 +128,10 @@ updates:
       - dependency-name: "mariadb"
         update-types: ["version-update:semver-major"]
       # LiteLLM 1.109+ refuses new SSO accounts past five users on free
-      # installs, and 1.112's UI names SSO users by an id, not the username
-      # (the sign-in e2e fails): held at v1.108 until the user decides.
+      # installs, which breaks the multi-user model (user ruling 2026-12-05:
+      # pinned at v1.108.0, re-evaluate later; see litellm/compose.yml).
       - dependency-name: "*berriai/litellm"
         versions: [">= 1.109.0"]
-      # OxiCloud 0.10.1 changes its config and API (DATABASE_URL deprecated,
-      # OXICLOUD_ENABLE_AUTH removed, /api/{config,status} reworked): the
-      # template's setup check fails and the container stays unhealthy.
-      # Held at 0.10.0 until the template follows.
-      - dependency-name: "diocrafts/oxicloud"
-        versions: [">= 0.10.1"]
       # LibreChat minors change its configuration schema and features
       # (render-config.mjs's locks): reviewed by hand; patches auto-merge.
       - dependency-name: "*librechat-ai/librechat"
@@ -196,8 +193,14 @@ updates:
         update-types: ["minor", "patch"]
         patterns: ["*"]
     ignore:
-      # Playwright 1.65: its Chromium cancels Home Assistant's websocket
-      # handshakes and the sign-in e2e fails (2026-12-05, root cause open);
-      # 1.64.1 passes. Drop this once a newer release is checked.
+      # Playwright 1.65 (Chromium 158): Home Assistant's websocket never
+      # opens, so its sign-in e2e fails; 1.64.1 passes. Netlog (2026-12-05):
+      # the websocket's new TLS connection gets the `default` tier's optional
+      # client-certificate request (ERR_SSL_CLIENT_AUTH_CERT_NEEDED), Chromium
+      # hands it to the browser's certificate delegate and headless cancels
+      # the request (URL_REQUEST_DELEGATE_CERTIFICATE_REQUESTED -> CANCELLED);
+      # page loads on the same host continue without a certificate. Chromium's
+      # behaviour, not the test's or Home Assistant's (granting
+      # local-network-access changed nothing). Re-check on the next release.
       - dependency-name: "playwright"
         versions: [">= 1.65, < 1.66"]

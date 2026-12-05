@@ -2,7 +2,7 @@
 --
 -- POST /api/setup creates a password owner account for whoever calls it
 -- while auth.admin_settings has no system_initialized = 'true' row
--- (src/interfaces/api/handlers/auth_handler.rs setup_admin, v0.10.0). With
+-- (src/interfaces/api/handlers/auth_handler.rs setup_admin, v0.10.0 and v0.10.1). With
 -- Portcullis every account is an OIDC account, so the instance is marked
 -- initialized before OxiCloud ever starts. The schema and table are created
 -- exactly as OxiCloud's first migration does (IF NOT EXISTS), so the
