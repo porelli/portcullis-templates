@@ -80,8 +80,10 @@ tests:
       - {selector: "input[type=password] >> nth=1", value: "E2e-master-password-{username}"}
     password: "Vaultwarden's master password encrypts the vault; a new user sets it after the SSO login (auth.notes)"
     signed_in:
-      # The account page of the unlocked vault (the email is a read-only input).
-      js: "document.querySelector('input[formcontrolname=email]')?.value || null"
+      # The account page of the unlocked vault: the email is the read-only
+      # input of the field labelled Email (web vault 2026.10: no
+      # formcontrolname any more; the Change email form's input is newEmail).
+      js: "(() => { const l = document.querySelector('bit-label[title=Email]')?.closest('label'); const i = l && document.getElementById(l.htmlFor); return (i && i.readOnly && i.value) || null; })()"
       equals: "{email}"
       url: /#/settings/account
       wait: 20
