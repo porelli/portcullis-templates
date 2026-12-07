@@ -8,7 +8,7 @@ services:
   # Version bumps: CRAFT_VERSION and CRAFT_SHA256 together (from the
   # release's SHA256SUMS.txt); Dependabot can't track release zips.
   effectcraft-fetch:
-    image: alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+    image: alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
     command: ["/bin/sh", "/craft-fetch.sh"]
     environment:
       CRAFT_APP: effectcraft
