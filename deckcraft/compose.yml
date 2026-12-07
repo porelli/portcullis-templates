@@ -13,8 +13,8 @@ services:
     environment:
       CRAFT_APP: deckcraft
       CRAFT_REPO: storytold/deckcraft
-      CRAFT_VERSION: ${CRAFT_VERSION:-0.14.1}
-      CRAFT_SHA256: ${CRAFT_SHA256:-929f0e44eb99c62271320a68a50c95c8266bb03db5e2205c4eb72c33b1936c97}
+      CRAFT_VERSION: ${CRAFT_VERSION:-0.20.0}
+      CRAFT_SHA256: ${CRAFT_SHA256:-43df09982a8472b7abf3519b9018c049f3b5024e77f7983ed7fd9644860e0551}
     volumes:
       - deckcraft-site:/srv/craft
       - ./templates/deckcraft/fetch.sh:/craft-fetch.sh:ro
