@@ -1,6 +1,6 @@
 services:
   timemachine:
-    image: mbentley/timemachine:smb-20261202@sha256:c14dedd2c50e695ca55c00a628b812c34195093f71acfa1b7c5f9998a6e8bddd
+    image: mbentley/timemachine:smb-20261204@sha256:806f03cdcae99ae7b4f69a0d303cee036c61876c9dfca3b2dc23b9a1e504fde5
     # mbentley's /entrypoint.sh never runs (contract §13.17): portcullis-sync
     # renders everything, then s6 runs smbd alone.
     entrypoint: ["/portcullis/bin/start"]
@@ -16,7 +16,7 @@ services:
         root bin daemon sys adm tty disk lp kmem wheel floppy mail news uucp cron
         audio cdrom dialout ftp sshd input tape video netdev kvm games shadow www-data
         users ntp abuild utmp ping nogroup nobody avahi messagebus catchlog sync
-        shutdown halt guest timemachine klogd
+        shutdown halt guest timemachine klogd render
       MIMIC_MODEL: ${MIMIC_MODEL:-TimeCapsule8,119}
     volumes:
       - ./templates/timemachine/bin:/portcullis/bin:ro
