@@ -3527,6 +3527,14 @@ fi
 GUARD_C=portcullis-fxa-db-guard-1
 # dave gets a live session first (enabled again, signed in through Traefik):
 # the guard's sign-out must end it.
+# The routine run above disabled dave, which queues his sign-out in
+# ffs.pending_revocations; the admin UI works that queue every 5 s and would
+# revoke a token minted before it gets there. Wait (<= 30 s) for the queue to
+# empty first, so the token below is revoked by db-guard's sign-out only.
+for _ in $(seq 1 30); do
+  [ "$(echo "SELECT COUNT(*) FROM ffs.pending_revocations p JOIN fxa.accounts a ON a.uid = p.uid WHERE a.normalizedEmail = '$DAVE';" | mysql_root 2>&1)" = 0 ] && break
+  sleep 1
+done
 echo "UPDATE fxa.accounts SET disabledAt = NULL WHERE normalizedEmail = '$DAVE';" | mysql_root > /dev/null || true
 OUT=$(acc_client session "$DAVE" || true)
 [ "$(jget "$OUT" .saved)" = true ] && [ "$(jget "$(acc_client session-status "$DAVE" || true)" .http)" = 200 ] \
