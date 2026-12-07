@@ -16,7 +16,7 @@ services:
         root bin daemon sys adm tty disk lp kmem wheel floppy mail news uucp cron
         audio cdrom dialout ftp sshd input tape video netdev kvm games shadow www-data
         users ntp abuild utmp ping nogroup nobody avahi messagebus catchlog sync
-        shutdown halt guest timemachine klogd
+        shutdown halt guest timemachine klogd render
       MIMIC_MODEL: ${MIMIC_MODEL:-TimeCapsule8,119}
     volumes:
       - ./templates/timemachine/bin:/portcullis/bin:ro
