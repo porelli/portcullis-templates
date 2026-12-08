@@ -992,6 +992,14 @@ index_now() {
   tail -20 "$FTS_TMP/index.log"
   return 1
 }
+# wait_indexer_log TEXT: the current indexer container logged TEXT.
+wait_indexer_log() {
+  for _ in $(seq 1 60); do
+    docker logs "$IX_C" 2>&1 | grep -qF "$1" && return 0
+    sleep 5
+  done
+  return 1
+}
 wait_initial_done() {
   for _ in $(seq 1 60); do
     [ -n "$(occ config:app:get portcullis fts_initial_done 2>/dev/null || true)" ] && return 0
@@ -1001,7 +1009,7 @@ wait_initial_done() {
 }
 
 section "Full-text search: find by content, permissions, revocation"
-if wait_initial_done; then
+if wait_indexer_log 'initial indexing complete' && wait_initial_done; then
   pass "the indexer finished its initial pass (fts_initial_done $(occ config:app:get portcullis fts_initial_done))"
 else
   fail "the indexer's initial pass did not finish"
@@ -1100,7 +1108,7 @@ export NEXTCLOUD_FULLTEXT_SEARCH=on COMPOSE_PROFILES=db-postgres,fts
 compose_up "$APP_ID"
 nc_configured || fail "on again: setup.sh did not finish"
 NC_IP=$(app_container_ip "$APP_ID" nextcloud)
-if wait_initial_done && docker logs "$IX_C" 2>&1 | grep -q 'rebuilding the search index (search was off)'; then
+if wait_indexer_log 'rebuilding the search index (search was off)' && wait_indexer_log 'initial indexing complete' && wait_initial_done; then
   pass "on again: the indexer rebuilt the index"
 else
   fail "on again: no rebuild"
@@ -1115,7 +1123,7 @@ docker volume rm portcullis_nextcloud-search-data >/dev/null
 compose_up "$APP_ID"
 nc_configured || fail "lost index: setup.sh did not finish"
 NC_IP=$(app_container_ip "$APP_ID" nextcloud)
-if wait_initial_done && docker logs "$IX_C" 2>&1 | grep -q 'rebuilding the search index (the index is missing)'; then
+if wait_indexer_log 'rebuilding the search index (the index is missing)' && wait_indexer_log 'initial indexing complete' && wait_initial_done; then
   pass "lost index: the indexer rebuilt it"
 else
   fail "lost index: no rebuild"

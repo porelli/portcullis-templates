@@ -11,7 +11,7 @@
 # - the initial pass runs until it completed once: occ fulltextsearch:index
 #   (incremental and resumable: a restart mid-run carries on), then
 #   portcullis/fts_initial_done=<UTC>.
-# It checks again every 10 minutes. The log is the progress. It never
+# It checks again every 10 minutes (every 30 s while Nextcloud isn't ready). The log is the progress. It never
 # blocks Nextcloud's start: Nextcloud serves files whether or not this or
 # Elasticsearch runs. The password reaches curl on stdin, never argv.
 set -u
@@ -46,28 +46,32 @@ index_state() {
 }
 
 while :; do
-  if ready; then
-    state=$(index_state)
-    if [ "$(appval fts_rebuild)" = 1 ] || [ "$state" = missing ]; then
-      echo "portcullis: rebuilding the search index ($( [ "$state" = missing ] && echo 'the index is missing' || echo 'search was off'))"
-      if occ fulltextsearch:reset && occ config:app:delete portcullis fts_initial_done >/dev/null \
-          && occ config:app:delete portcullis fts_rebuild >/dev/null; then
-        state=present
-      else
-        echo "portcullis: occ fulltextsearch:reset failed; retrying in 10 minutes" >&2
-      fi
+  # Not ready yet (installing, upgrading, the apps not enabled yet): look
+  # again in 30 s rather than at the next round.
+  if ! ready; then
+    nap 30
+    continue
+  fi
+  state=$(index_state)
+  if [ "$(appval fts_rebuild)" = 1 ] || [ "$state" = missing ]; then
+    echo "portcullis: rebuilding the search index ($( [ "$state" = missing ] && echo 'the index is missing' || echo 'search was off'))"
+    if occ fulltextsearch:reset && occ config:app:delete portcullis fts_initial_done >/dev/null \
+        && occ config:app:delete portcullis fts_rebuild >/dev/null; then
+      state=present
+    else
+      echo "portcullis: occ fulltextsearch:reset failed; retrying in 10 minutes" >&2
     fi
-    if [ "$state" = present ] && [ -z "$(appval fts_initial_done)" ]; then
-      echo "portcullis: indexing every account's files (the first pass can take hours; progress below)"
-      if occ fulltextsearch:index --no-readline; then
-        occ config:app:set portcullis fts_initial_done --value="$(date -u +%Y-%m-%dT%H:%M:%SZ)" >/dev/null
-        echo "portcullis: initial indexing complete; new and changed files are indexed by the background job"
-      else
-        echo "portcullis: occ fulltextsearch:index stopped (another run holds the lock, or an error above); retrying in 10 minutes" >&2
-      fi
-    elif [ "$state" = unknown ]; then
-      echo "portcullis: Elasticsearch (nextcloud-search) not reachable; retrying in 10 minutes" >&2
+  fi
+  if [ "$state" = present ] && [ -z "$(appval fts_initial_done)" ]; then
+    echo "portcullis: indexing every account's files (the first pass can take hours; progress below)"
+    if occ fulltextsearch:index --no-readline; then
+      occ config:app:set portcullis fts_initial_done --value="$(date -u +%Y-%m-%dT%H:%M:%SZ)" >/dev/null
+      echo "portcullis: initial indexing complete; new and changed files are indexed by the background job"
+    else
+      echo "portcullis: occ fulltextsearch:index stopped (another run holds the lock, or an error above); retrying in 10 minutes" >&2
     fi
+  elif [ "$state" = unknown ]; then
+    echo "portcullis: Elasticsearch (nextcloud-search) not reachable; retrying in 10 minutes" >&2
   fi
   nap 600
 done
