@@ -977,6 +977,15 @@ fts_search() {
   basic_cfg "$1" "${APW[$1]}" | curl --config - -s -H 'OCS-APIRequest: true' \
     "http://${NC_IP}/ocs/v2.php/search/providers/fulltextsearch/search?format=json&term=$2" || true
 }
+# fts_finds USER TERM NAME: the person's search lists NAME, within 30 s
+# (Elasticsearch makes new documents searchable at its next refresh).
+fts_finds() {
+  for _ in $(seq 1 15); do
+    grep -qF -- "$3" <<<"$(fts_search "$1" "$2" | fts_names)" && return 0
+    sleep 2
+  done
+  return 1
+}
 fts_names() { jq -r '[.ocs.data.entries[]? | (.title + " " + .subline)] | join("\n")' 2>/dev/null; }
 dav_upload() { # USER NAME FILE
   basic_cfg "$1" "${APW[$1]}" | curl --config - -s -o /dev/null -w '%{http_code}' -T "$3" "http://${NC_IP}/remote.php/dav/files/$1/$2" || echo 000
@@ -1031,8 +1040,8 @@ SHARE=$(basic_cfg alice "${APW[alice]}" | curl --config - -s -H 'OCS-APIRequest:
 [ -n "$SHARE" ] && pass "alice shared $TXT with carol (share $SHARE)" || fail "sharing $TXT with carol failed"
 if index_now; then pass "occ fulltextsearch:index ran"; else fail "occ fulltextsearch:index failed"; fi
 
-A=$(fts_search alice "$WORD" | fts_names)
-grep -q "$TXT" <<<"$A" && pass "alice finds $TXT by its content" || fail "alice doesn't find $TXT by '$WORD': $A"
+fts_finds alice "$WORD" "$TXT" && pass "alice finds $TXT by its content" \
+  || fail "alice doesn't find $TXT by '$WORD': $(fts_search alice "$WORD")"
 A=$(fts_search alice wombatpdfneedle | fts_names)
 grep -q "report-$R.pdf" <<<"$A" && pass "alice finds the PDF by its content (attachment pipeline)" || fail "alice doesn't find the PDF: $A"
 A=$(fts_search carol "$WORD" | fts_names)
@@ -1117,8 +1126,8 @@ else
   fail "on again: no rebuild"
   docker logs "$IX_C" 2>&1 | tail -20 || true
 fi
-A=$(fts_search alice "kangaroo$R" | fts_names)
-grep -q "$LATE" <<<"$A" && pass "on again: the file uploaded while off is found" || fail "on again: $LATE not found: $A"
+fts_finds alice "kangaroo$R" "$LATE" && pass "on again: the file uploaded while off is found" \
+  || fail "on again: $LATE not found: $(fts_search alice "kangaroo$R")"
 
 section "Full-text search: a lost index is rebuilt (also what a restore does)"
 compose_down "$APP_ID"
@@ -1132,8 +1141,8 @@ else
   fail "lost index: no rebuild"
   docker logs "$IX_C" 2>&1 | tail -20 || true
 fi
-A=$(fts_search alice "$WORD" | fts_names)
-grep -q "$TXT" <<<"$A" && pass "lost index: $TXT is found again" || fail "lost index: $TXT not found: $A"
+fts_finds alice "$WORD" "$TXT" && pass "lost index: $TXT is found again" \
+  || fail "lost index: $TXT not found: $(fts_search alice "$WORD")"
 A=$(fts_search bob "$WORD")
 [ "$(jq '.ocs.data.entries | length' <<<"$A" 2>/dev/null)" = 0 ] && pass "lost index: bob still finds nothing" || fail "lost index: bob's search: $A"
 
