@@ -1074,7 +1074,7 @@ services:
   # database, owned by its role and closed to every other. Passwords reach
   # psql through the environment (\getenv), never argv.
   firefox-sync-fxa-init:
-    image: postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    image: postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
     user: "70:70"
     read_only: true
     tmpfs:
@@ -1108,7 +1108,7 @@ services:
     restart: "no"
 
   firefox-sync-fxa-db:
-    image: postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    image: postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
     user: "70:70"
     tmpfs:
       - /tmp:size=64m
@@ -1123,7 +1123,7 @@ services:
       POSTGRES_DB: firefoxsync
       POSTGRES_INITDB_ARGS: "--data-checksums"
     volumes:
-      - firefox-sync-fxa-db-data:/var/lib/postgresql/data
+      - firefox-sync-fxa-db-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U firefoxsync -d firefoxsync"]
       interval: 5s

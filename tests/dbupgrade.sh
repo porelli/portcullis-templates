@@ -83,6 +83,18 @@ digest() { # container user db
   psql_in "$1" "$2" "$3" "select md5(string_agg(t::text, ',' order by id)) from portcullis_dbupgrade_check t"
 }
 
+# up_only <svc…>: only these services of the template TEMPLATES_DIR
+# points at (the digests are taken with the app stopped: an app writes its
+# own rows — sessions, jobs — whenever it runs).
+up_only() {
+  local compose_path
+  compose_path=$(_find_compose "$APP") || return 1
+  _export_manifest_env "$compose_path"
+  _export_instance_env "$compose_path"
+  COMPOSE_IGNORE_ORPHANS=true docker compose -p portcullis -f "$compose_path" --project-directory "$PROJECT_DIR" \
+    --env-file "$PROJECT_DIR/.env" up -d --no-deps "$@" >/dev/null 2>&1
+}
+
 # All of the project's containers running (jobs exited 0), none
 # unhealthy, within timeout seconds.
 wait_app() { # compose timeout
@@ -98,8 +110,17 @@ wait_app() { # compose timeout
 }
 
 # ── 1. the base version: started, its schema made by the app, seeded ──
+# An app whose start needs the Hub's deliveries (data files, e.g.
+# firefox-sync's allowlist) can't start here: then only its database
+# servers run (seeded all the same) and its own test, next, starts it.
 TEMPLATES_DIR="$BASE_DIR"
-compose_up "$APP" >/dev/null
+APP_STARTS=1
+if ! compose_up "$APP" >/dev/null 2>&1; then
+  APP_STARTS=0
+  info "$APP doesn't start outside the Hub here: its database servers only"
+  compose_down "$APP" >/dev/null 2>&1 || true
+  for m in "${MOVED[@]}"; do read -r svc _ <<<"$m"; up_only "$svc"; done
+fi
 declare -A USERS DBS DIGESTS
 for m in "${MOVED[@]}"; do
   read -r svc _vol from _to <<<"$m"
@@ -111,13 +132,21 @@ for m in "${MOVED[@]}"; do
   wait_db "$c" "$u" "$d" || { fail "$svc: PostgreSQL $from didn't answer"; exit 1; }
 done
 # The app makes its schema (its migrations) at start.
-wait_app "$APP" 300 || fail "the base version didn't come up healthy"
+if [ "$APP_STARTS" = 1 ]; then wait_app "$APP" 300 || fail "the base version didn't come up healthy"; fi
 for m in "${MOVED[@]}"; do
   read -r svc _vol from _to <<<"$m"
   c="portcullis-$svc-1"
   psql_in "$c" "${USERS[$svc]}" "${DBS[$svc]}" "create table portcullis_dbupgrade_check (id int primary key, v text); insert into portcullis_dbupgrade_check select g, md5(g::text) from generate_series(1, 2000) g" >/dev/null
-  DIGESTS[$svc]=$(digest "$c" "${USERS[$svc]}" "${DBS[$svc]}")
   [ "$(psql_in "$c" "${USERS[$svc]}" "${DBS[$svc]}" "show server_version_num" | cut -c1-2)" = "$from" ] && pass "$svc runs PostgreSQL $from at $BASE" || fail "$svc isn't PostgreSQL $from"
+done
+compose_down "$APP" >/dev/null
+# The digests with only the database servers up.
+for m in "${MOVED[@]}"; do
+  read -r svc _vol _from _to <<<"$m"
+  up_only "$svc"
+  c="portcullis-$svc-1"
+  wait_db "$c" "${USERS[$svc]}" "${DBS[$svc]}" || { fail "$svc didn't come back"; exit 1; }
+  DIGESTS[$svc]=$(digest "$c" "${USERS[$svc]}" "${DBS[$svc]}")
 done
 compose_down "$APP" >/dev/null
 
@@ -148,9 +177,9 @@ done
 
 # ── 3. the working tree's version on the upgraded data ──
 TEMPLATES_DIR="$REPO_TEMPLATES"
-compose_up "$APP" >/dev/null
 for m in "${MOVED[@]}"; do
   read -r svc _vol _from to <<<"$m"
+  up_only "$svc"
   c="portcullis-$svc-1"
   wait_for_container "$c" 120
   wait_db "$c" "${USERS[$svc]}" "${DBS[$svc]}" || { fail "$svc: PostgreSQL $to didn't start on the upgraded data"; exit 1; }
@@ -158,8 +187,16 @@ for m in "${MOVED[@]}"; do
   got=$(digest "$c" "${USERS[$svc]}" "${DBS[$svc]}")
   [ "$got" = "${DIGESTS[$svc]}" ] && pass "$svc: every table's rows as before" || { fail "$svc: the data differ"; echo "before ${DIGESTS[$svc]}"; echo "after  $got"; }
 done
-if wait_app "$APP" 300; then pass "the new version runs healthy on the upgraded data"; else fail "the new version isn't healthy on the upgraded data"; fi
+# Then the whole new version on it.
+if [ "$APP_STARTS" = 1 ]; then
+  compose_up "$APP" >/dev/null
+  if wait_app "$APP" 300; then pass "the new version runs healthy on the upgraded data"; else fail "the new version isn't healthy on the upgraded data"; fi
+fi
 
-# Fresh volumes for the app's own test.
-COMPOSE_IGNORE_ORPHANS=true docker compose -p portcullis -f "$(_find_compose "$APP")" --project-directory "$PROJECT_DIR" --env-file "$PROJECT_DIR/.env" --profile '*' down -v >/dev/null 2>&1 || true
+# Fresh volumes for the app's own test: the project down (with the
+# template's env, as compose_down exports it) and its volumes removed.
+compose_down "$APP" >/dev/null 2>&1 || true
+for key in $(python3 -c 'import sys, yaml; print(" ".join((yaml.safe_load(open(sys.argv[1])) or {}).get("volumes") or {}))' "$APP/compose.yml"); do
+  docker volume rm -f "portcullis_$key" >/dev/null 2>&1 || true
+done
 report

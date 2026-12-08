@@ -315,7 +315,9 @@ ai:
 databases:
   - service: firefox-sync-fxa-db
     engine: postgres
-    major: 17
+    major: 18
     volume: firefox-sync-fxa-db-data
-    data_path: /var/lib/postgresql/data
+    data_path: /var/lib/postgresql
+    runs_with: [17, 18]
+    upgrade_from: [17]
     clients: [firefox-sync-fxa-init]
