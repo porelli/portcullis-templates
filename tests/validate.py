@@ -3339,17 +3339,26 @@ CLAIM_NAME_RE = re.compile(r"[a-z][a-z0-9_]{0,63}")
 # policy.HeaderNameRe: group-gate's suffix form after the prefix.
 HEADER_NAME_RE = re.compile(r"X-Forwarded-Attr-[A-Za-z0-9]+(-[A-Za-z0-9]+){0,30}")
 ENV_KEY_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
-COLUMN_NAME_RE = re.compile(r"[a-z][a-z0-9_]{0,31}")
+RECORD_FIELD_KEY_RE = re.compile(r"[a-z][a-z0-9_]{0,31}")
+RECORD_ID_RE = re.compile(r"[a-z2-7]{8}")
+DEVICE_RE = re.compile(r"/dev/[A-Za-z0-9_+-][A-Za-z0-9._+-]*(/[A-Za-z0-9_+-][A-Za-z0-9._+-]*)*")
+DENIED_DEVICES = {"/dev/mem", "/dev/kmem", "/dev/port", "/dev/kmsg", "/dev/console", "/dev/null", "/dev/zero", "/dev/full",
+                  "/dev/random", "/dev/urandom", "/dev/fuse", "/dev/kvm", "/dev/net/tun", "/dev/mapper/control", "/dev/tty"}
+DENIED_DEVICE_DIRS = ("/dev/shm", "/dev/pts", "/dev/mqueue")
+RECORDS_MAX_ITEMS, RECORD_LABEL_MAX, RESERVED_MAX, RESERVED_LEN_MAX = 256, 32, 32, 64
+RECORD_FIELD_TYPES = {"string", "int", "size", "duration", "bool", "enum", "multi_enum", "list", "group", "groups", "user",
+                      "users", "path", "secret", "device"}
+NUMBERED_SERIES_TEXT = "a numbered series of settings: use a records option (§13.19)"
 USERNAME_RE = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 GROUP_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
 HOSTNAME_RE = re.compile(r"([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 ID_NORMAL_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
-BUILTIN_TYPES = {"string", "int", "size", "duration", "bool", "enum", "multi_enum", "list", "table", "path",
+BUILTIN_TYPES = {"string", "int", "size", "duration", "bool", "enum", "multi_enum", "list", "records", "device", "path",
                  "secret", "group", "groups", "user", "users", "person_secret", "person_id", "verified_email"}
 PERSON_TYPES = ("person_secret", "person_id", "verified_email")   # file sharing (§13.2) + verified_email (Firefox own accounts): one value per person, set by the Hub
 OLD_TYPES = {"text": "use string", "boolean": "use bool", "select": "use enum (options: [{value, label}])",
-             "paths": "use path (one option per directory)"}
+             "paths": "use path (one option per directory)", "table": "use records (§13.19)"}
 SCOPES = ("instance", "person", "group", "person_entered")
 PERSON_ENTERED_TYPES = {"string", "int", "bool", "enum"}
 PERSON_ENTERED_MAX_LEN = 256
@@ -3364,7 +3373,6 @@ RELOAD_SIGNALS = {"HUP", "USR1", "USR2"}
 GENERATE_CHARSETS = {"hex", "alphanumeric", "ascii_printable"}
 CLAIM_JSON_TYPES = {"int", "string", "bool", "json"}
 PLACEHOLDER_ACCESS, PLACEHOLDER_ADMIN = "{{ACCESS_GROUP}}", "{{ADMIN_GROUP}}"
-INDEX_SUFFIX, MAX_INDEXED = "_{n}", 64
 HOOK_DEFAULT_TIMEOUT, HOOK_MAX_TIMEOUT = 30 * 10 ** 9, 10 * 60 * 10 ** 9   # ns
 RESERVED_CLAIMS = {
     "sub", "iss", "aud", "exp", "nbf", "iat", "jti", "azp", "sid", "nonce", "auth_time", "at_hash", "c_hash",
@@ -3755,8 +3763,8 @@ def _only_fields(o: Dict[str, Any], *allowed: str) -> None:
         ("min_items", _has(o, "min_items")), ("max_items", _has(o, "max_items")),
         ("min", _has(o, "min")), ("max", _has(o, "max")), ("step", _has(o, "step")),
         ("unit", _str(o, "unit") != ""), ("allow_unlimited", bool(o.get("allow_unlimited"))),
-        ("options", _has(o, "options")), ("items", _has(o, "items")), ("columns", _has(o, "columns")),
-        ("key_column", _str(o, "key_column") != ""), ("target", _has(o, "target")),
+        ("options", _has(o, "options")), ("items", _has(o, "items")), ("reserved", _has(o, "reserved")),
+        ("target", _has(o, "target")),
         ("mode", _str(o, "mode") != ""), ("needs", _str(o, "needs") != ""), ("folder", _has(o, "folder")),
     ]
     for name, on in set_fields:
@@ -3943,7 +3951,8 @@ def _kind_check(o: Dict[str, Any]) -> None:
     """Each kind's CheckOption (manifest-time constraints of its type)."""
     t = o.get("type")
     if t == "string":
-        _only_fields(o, "pattern", "format", "min_len", "max_len")
+        _only_fields(o, "pattern", "format", "min_len", "max_len", "reserved")
+        _check_reserved(o.get("reserved"))
         if _str(o, "pattern"):
             _compile_pattern(_str(o, "pattern"))
         if _str(o, "format") and _str(o, "format") not in STRING_FORMATS:
@@ -3982,32 +3991,6 @@ def _kind_check(o: Dict[str, Any]) -> None:
         except SettingError as e:
             raise SettingError(f"items: {e}") from None
         _check_item_bounds(o)
-    elif t == "table":
-        _only_fields(o, "columns", "key_column", "min_items", "max_items")
-        cols = o.get("columns") or []
-        if not cols:
-            raise SettingError("a table needs at least one column")
-        seen: Set[str] = set()
-        for c in cols:
-            name, label = _str(c, "name"), _str(c, "label")
-            if not COLUMN_NAME_RE.fullmatch(name):
-                raise SettingError(f"columns: name {json.dumps(name)} must match ^{COLUMN_NAME_RE.pattern}$")
-            if name in seen:
-                raise SettingError(f"columns: {name} listed twice")
-            seen.add(name)
-            if label == "" or len(label) > 64 or has_control(label):
-                raise SettingError(f"columns: {name} needs a single-line label of at most 64 characters")
-            co = _sub_option(o, c)
-            if co["type"] not in LIST_ITEM_TYPES:
-                raise SettingError(f"columns: {name}: type {json.dumps(co['type'])} must be string, int, bool or enum")
-            try:
-                _kind_check(co)
-            except SettingError as e:
-                raise SettingError(f"columns: {name}: {e}") from None
-        kc = _str(o, "key_column")
-        if kc and kc not in seen:
-            raise SettingError(f"key_column {kc} is not a column")
-        _check_item_bounds(o)
     elif t in ("group", "user"):
         _only_fields(o)
     elif t in ("groups", "users"):
@@ -4024,6 +4007,12 @@ def _kind_check(o: Dict[str, Any]) -> None:
             raise SettingError(f"needs {json.dumps(needs)} must be read or write")
         if mode == "ro" and needs == "write":
             raise SettingError("needs: write with mode: ro: the app could never write there")
+    elif t == "records":
+        _only_fields(o, "min_items", "max_items")
+    elif t == "device":
+        _only_fields(o, "pattern", "target", "mode")
+        if _str(o, "pattern"):
+            _compile_pattern(_str(o, "pattern"))
     elif t in PERSON_TYPES:
         _only_fields(o)
     elif t == "secret":
@@ -4031,6 +4020,32 @@ def _kind_check(o: Dict[str, Any]) -> None:
         if _has(o, "default"):
             raise SettingError("a secret takes no default (set it, or declare generate)")
         _check_lens(o.get("min_len"), o.get("max_len"))
+
+
+def _check_reserved(lst: Any) -> None:
+    """checkReserved: at most 32 distinct (case-insensitively) single-line values of 1-64 characters."""
+    if lst is None:
+        return
+    if not isinstance(lst, list) or not 1 <= len(lst) <= RESERVED_MAX:
+        raise SettingError(f"reserved must list 1-{RESERVED_MAX} values")
+    seen: Set[str] = set()
+    for r in lst:
+        r = r if isinstance(r, str) else str(r)
+        if r == "" or len(r) > RESERVED_LEN_MAX or has_control(r):
+            raise SettingError(f"reserved: {json.dumps(r)} must be one line of 1-{RESERVED_LEN_MAX} characters")
+        if r.lower() in seen:
+            raise SettingError(f"reserved: {json.dumps(r)} is listed twice")
+        seen.add(r.lower())
+
+
+def device_refusal(p: str) -> str:
+    """templates.DeviceRefusal: why a device path can't be passed ("" = it can)."""
+    if not DEVICE_RE.fullmatch(p) or ".." in p:
+        return "must be a device path under /dev/ (letters, digits and . _ + - in each segment, no ..)"
+    if p in DENIED_DEVICES or any(p == d or p.startswith(d + "/") for d in DENIED_DEVICE_DIRS) \
+            or p.startswith("/dev/vhost-") or re.fullmatch(r"/dev/tty[0-9]+", p):
+        return p + " is never passed to an app"
+    return ""
 
 
 def _parse_one_name(user: bool, raw: Any) -> str:
@@ -4067,6 +4082,9 @@ def setting_value(o: Dict[str, Any], raw: Any) -> Any:
             raise SettingError(f"must be at least {o['min_len']} characters")
         if _has(o, "max_len") and n > o["max_len"]:
             raise SettingError(f"must be at most {o['max_len']} characters")
+        for rv in o.get("reserved") or []:
+            if isinstance(rv, str) and raw.lower() == rv.lower():
+                raise SettingError(f"{json.dumps(raw)} is reserved")
         fmt = _str(o, "format")
         if fmt:
             f = STRING_FORMATS.get(fmt)
@@ -4128,41 +4146,17 @@ def setting_value(o: Dict[str, Any], raw: Any) -> Any:
                 seen.add(k)
             out.append(val)
         return out
-    if t == "table":
-        if not isinstance(raw, list):
-            raise SettingError(f"want a list, not {_type_name(raw)}")
-        _count_items(o, len(raw))
-        cols = {_str(c, "name"): c for c in o.get("columns") or []}
-        kc = _str(o, "key_column")
-        keys: Dict[Any, int] = {}
-        out = []
-        for i, row in enumerate(raw, 1):
-            if not isinstance(row, dict) or not all(isinstance(k, str) for k in row):
-                raise SettingError(f"row {i}: want a record {{column: value}}, not {_type_name(row)}")
-            for name in sorted(row):
-                if name not in cols:
-                    raise SettingError(f"row {i}: {name} is not a column")
-            rec = {}
-            for c in o.get("columns") or []:
-                name = _str(c, "name")
-                present = name in row
-                cv = row.get(name)
-                if not present or cv is None or cv == "":
-                    if c.get("required") or name == kc:
-                        raise SettingError(f"row {i}: {name} is required")
-                    if not present or cv is None:
-                        continue
-                try:
-                    rec[name] = setting_value(_sub_option(o, c), cv)
-                except SettingError as e:
-                    raise SettingError(f"row {i}: {name}: {e}") from None
-            if kc:
-                k = (type(rec.get(kc)).__name__, rec.get(kc))
-                if k in keys:
-                    raise SettingError(f"row {i}: duplicate {kc} {_gofmt(rec.get(kc))} (also in row {keys[k]})")
-                keys[k] = i
-            out.append(rec)
-        return out
+    if t == "records":
+        raise SettingError("a records option has no single value: its records are saved through records")
+    if t == "device":
+        if not isinstance(raw, str):
+            raise SettingError(f"want a device path such as /dev/sda, not {_type_name(raw)}")
+        why = device_refusal(raw)
+        if why:
+            raise SettingError(why)
+        if _str(o, "pattern") and not _compile_pattern(_str(o, "pattern")).search(raw):
+            raise SettingError(f"{raw} doesn't match the pattern {_str(o, 'pattern')}")
+        return raw
     if t in ("group", "user"):
         return _parse_one_name(t == "user", raw)
     if t in ("groups", "users"):
@@ -4299,10 +4293,10 @@ def _check_render(o: Dict[str, Any], d: Dict[str, Any], rd: Dict[str, Any]) -> N
     fmt = _str(rd, "format")
     if fmt in ("yaml", "csv"):
         # Only env carries a person_entered collection; elsewhere it is the person's own (scalar) value.
-        if t not in LIST_LIKE and t != "table":
+        if t not in LIST_LIKE:
             if pe:
-                raise SettingError(f"format {fmt} is for list and table values: outside env a person_entered {t} is the person's own value")
-            raise SettingError(f"format {fmt} is for list, multi_enum, groups, users and table options (and person_entered collections)")
+                raise SettingError(f"format {fmt} is for list values: outside env a person_entered {t} is the person's own value")
+            raise SettingError(f"format {fmt} is for list, multi_enum, groups and users options (and person_entered collections)")
     elif fmt not in ("", "json"):
         raise SettingError(f"format {json.dumps(fmt)} must be json, yaml or csv")
 
@@ -4311,6 +4305,14 @@ def check_option_kind(o: Dict[str, Any]) -> None:
     """Registry.CheckOption: the kind's constraints, each delivery's render,
     the default and the group_values as values of o."""
     _kind_check(o)
+    if o.get("type") == "records" and isinstance(o.get("record"), dict):
+        for f in o["record"].get("fields") or []:
+            if isinstance(f, dict):
+                try:
+                    check_option_kind(field_option(o, f))
+                except SettingError as e:
+                    raise SettingError(f"record field {_str(f, 'key')}: {e}") from None
+        return
     check_checks(o)
     deliveries = o.get("delivery") if isinstance(o.get("delivery"), list) else []
     if o.get("type") == "size" and o.get("allow_unlimited") and not deliveries:
@@ -4338,7 +4340,6 @@ def check_option_kind(o: Dict[str, Any]) -> None:
 # ── rendering values through the deliveries (settings.Render / RenderDelivery) ──
 
 MAX_HEADER_VALUE, MAX_CLAIM_VALUE = 1024, 4096
-INDEX_SUFFIX_RE = "_{n}"
 
 
 def _json_text(v: Any) -> str:
@@ -4397,12 +4398,6 @@ def render_value(o: Dict[str, Any], v: Any, rd: Dict[str, Any]) -> _Rendered:
                 raise SettingError(clash)
             return _Rendered(joined, joined)
         return _Rendered(joined, v, clash)
-    if t == "table":
-        kc = _str(o, "key_column")
-        structured: Any = {_item_text(r.get(kc)): r for r in v} if kc else v
-        if fmt in ("", "json"):
-            return _Rendered(_json_text(structured), structured)
-        return _multi_line("\n")
     if t == "size":
         if v is UNLIMITED:
             if not _has(rd, "unlimited"):
@@ -4430,7 +4425,7 @@ def render_value(o: Dict[str, Any], v: Any, rd: Dict[str, Any]) -> _Rendered:
     if fmt == "json":
         out.text = _json_text(out.json)
     elif fmt:
-        raise SettingError(f"format {fmt} is for list and table options")
+        raise SettingError(f"format {fmt} is for list options")
     if has_control(out.text):
         raise SettingError("the rendered value contains a newline or control characters")
     return out
@@ -4444,33 +4439,22 @@ def _delivery_kind(d: Dict[str, Any]) -> str:
 
 
 def render_delivery(o: Dict[str, Any], v: Any, d: Dict[str, Any]) -> None:
-    """RenderDelivery, then the env quote rule (envQuote) for env deliveries
-    (indexed NAME_{n}: each item on its own, RenderIndexed)."""
+    """RenderDelivery, then the env quote rule (envQuote) for env deliveries."""
     name, kind = delivery_name(d), _delivery_kind(d)
-    indexed = kind == "env" and _str(d, "env").endswith(INDEX_SUFFIX_RE)
     try:
-        if indexed:
-            texts = []
-            for i, it in enumerate(v if isinstance(v, list) else [], 1):
-                s = _item_text(it)
-                if has_control(s):
-                    raise SettingError(f"item {i} contains a newline or control characters")
-                texts.append(s)
-        else:
-            out = render_value(o, v, render_of(d))
-            if kind in ("env", "header", "claim"):
-                if out.text_err:
-                    raise SettingError(out.text_err)
-                n = blen(out.text)
-                if kind == "header" and n > MAX_HEADER_VALUE:
-                    raise SettingError(f"the rendered value is {n} bytes, over the {MAX_HEADER_VALUE}-byte header limit")
-                if kind == "claim" and n > MAX_CLAIM_VALUE:
-                    raise SettingError(f"the rendered value is {n} bytes, over the {MAX_CLAIM_VALUE}-byte claim attribute limit")
-            texts = [out.text] if kind == "env" else []
-        for i, s in enumerate(texts, 1):
-            why = env_text_problem(s, kind == "env" and not indexed and env_json(o, d))
+        out = render_value(o, v, render_of(d))
+        if kind in ("env", "header", "claim"):
+            if out.text_err:
+                raise SettingError(out.text_err)
+            n = blen(out.text)
+            if kind == "header" and n > MAX_HEADER_VALUE:
+                raise SettingError(f"the rendered value is {n} bytes, over the {MAX_HEADER_VALUE}-byte header limit")
+            if kind == "claim" and n > MAX_CLAIM_VALUE:
+                raise SettingError(f"the rendered value is {n} bytes, over the {MAX_CLAIM_VALUE}-byte claim attribute limit")
+        if kind == "env":
+            why = env_text_problem(out.text, env_json(o, d))
             if why:
-                raise SettingError(f"item {i}: {why}" if indexed else why)
+                raise SettingError(why)
     except SettingError as e:
         raise SettingError(f"{name}: {e}") from None
 
@@ -4486,15 +4470,14 @@ def env_text_problem(text: str, from_json: bool) -> str:
 
 
 def env_json(o: Dict[str, Any], d: Dict[str, Any]) -> bool:
-    """EnvJSON: the env delivery carries JSON text (format json; a table's default rendering)."""
-    fmt = _str(render_of(d), "format")
-    return fmt == "json" or (o.get("type") == "table" and fmt == "")
+    """EnvJSON: the env delivery carries JSON text (format json)."""
+    return _str(render_of(d), "format") == "json"
 
 
 def option_deliveries(o: Dict[str, Any]) -> List[Dict[str, Any]]:
     """The option's deliveries, the implicit env UPPER(key) of an instance option without any."""
     ds = [d for d in (o.get("delivery") if isinstance(o.get("delivery"), list) else []) if isinstance(d, dict)]
-    if not ds and scope_of(o) == "instance" and o.get("type") != "path" and isinstance(o.get("key"), str):
+    if not ds and scope_of(o) == "instance" and o.get("type") not in ("path", "records", "device") and isinstance(o.get("key"), str):
         ds = [{"env": o["key"].upper()}]
     return ds
 
@@ -4598,29 +4581,65 @@ def compose_environment(services: Dict[str, Any]) -> Dict[str, Dict[str, Optiona
 
 
 def option_env_names(o: Dict[str, Any]) -> List[str]:
-    """Option.EnvNames: every env variable o's env deliveries write (indexed
-    NAME_{n} expanded to NAME_1 … NAME_<max_items>); an instance option
-    without deliveries writes UPPER(key) (a path none)."""
+    """Option.EnvNames: every env variable o's env deliveries write; an
+    instance option without deliveries writes UPPER(key) (a path, a records
+    option and a device none)."""
     out: List[str] = []
     if o.get("type") in PERSON_TYPES:
         return out   # no env (F5): their own checks refuse an env delivery
 
     def add(n: str) -> None:
-        if n.endswith(INDEX_SUFFIX):
-            mi = o.get("max_items")
-            if isinstance(mi, int) and not isinstance(mi, bool):
-                out.extend(f"{n[:-len(INDEX_SUFFIX)]}_{i}" for i in range(1, min(mi, MAX_INDEXED) + 1))
-            return
         out.append(n)
     deliveries = o.get("delivery")
     if scope_of(o) == "instance" and not deliveries:
-        if o.get("type") != "path" and isinstance(o.get("key"), str):
+        if o.get("type") not in ("path", "records", "device") and isinstance(o.get("key"), str):
             add(o["key"].upper())
         return out
     for d in deliveries if isinstance(deliveries, list) else []:
         if isinstance(d, dict) and _str(d, "env"):
             add(_str(d, "env"))
     return out
+
+
+def numbered_series(options: List[Dict[str, Any]]) -> Tuple[str, str]:
+    """numberedSeries: the first pair of keys (sorted) that differ only in
+    their digit runs ("share1_name" / "share2_name"); ("", "") when none."""
+    seen: Dict[str, str] = {}
+    for k in sorted(_str(o, "key") for o in options):
+        if not re.search(r"[0-9]", k):
+            continue
+        shape = re.sub(r"[0-9]+", "#", k)
+        if shape in seen:
+            return seen[shape], k
+        seen[shape] = k
+    return "", ""
+
+
+def field_option(rec: Dict[str, Any], f: Dict[str, Any]) -> Dict[str, Any]:
+    """templates.FieldOption (id ""): record field f of records option rec
+    as a stand-alone option, with the option's delivery and the field's
+    own render (path and device fields: no delivery)."""
+    o = {k: v for k, v in f.items() if k != "render"}
+    o.pop("scope", None)
+    if _str(rec, "section"):
+        o["section"] = rec["section"]
+    if f.get("type") in ("path", "device"):
+        o.pop("delivery", None)
+        return o
+    rd = f.get("render") if isinstance(f.get("render"), dict) else None
+    d: Dict[str, Any] = {"file": {"name": ""}}
+    for x in rec.get("delivery") if isinstance(rec.get("delivery"), list) else []:
+        if isinstance(x, dict) and isinstance(x.get("file"), dict):
+            d = {"file": {"name": _str(x["file"], "name")}}
+        elif isinstance(x, dict) and _str(x, "hook"):
+            d = {"hook": _str(x, "hook")}
+    if rd is not None:
+        if "file" in d:
+            d["file"]["render"] = rd
+        else:
+            d["render"] = rd
+    o["delivery"] = [d]
+    return o
 
 
 def setting_options(m: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -5674,6 +5693,9 @@ class _SpecCheck:
                 bad.add(i)
             self.opts[key] = o
         self.check_env_names(options, bad)
+        a, b = numbered_series(options)
+        if a:
+            self.err(f"settings {a} and {b}: {NUMBERED_SERIES_TEXT}")
         for i, o in enumerate(options):
             if i in bad:
                 continue
@@ -6189,14 +6211,16 @@ class _SpecCheck:
                 continue   # person_secret / person_id: no env (their own checks refuse an env delivery)
             key = _str(o, "key")
             try:
+                if o.get("type") == "records":
+                    if any(isinstance(d, dict) and _str(d, "env") for d in (o.get("delivery") if isinstance(o.get("delivery"), list) else [])):
+                        raise _Refuse("a records option can't be delivered through env (compose can't iterate over it): deliver it to a data file or a hook")
+                    continue
                 for d in o.get("delivery") if isinstance(o.get("delivery"), list) else []:
                     n = _str(d, "env") if isinstance(d, dict) else ""
                     if not n:
                         continue
-                    if n.endswith(INDEX_SUFFIX):
-                        self.indexed(o, n[:-len(INDEX_SUFFIX)])
-                    elif "{" in n:
-                        raise _Refuse(f"env name {json.dumps(n)}: the only indexed form is NAME_{{n}}")
+                    if "{" in n:
+                        raise _Refuse(f"env name {json.dumps(n)}: numbered env series are gone: use a records option with device or path fields (§13.19)")
                 for n in option_env_names(o):
                     if not ENV_KEY_RE.fullmatch(n):
                         raise _Refuse(f"env name {json.dumps(n)} must match ^{ENV_KEY_RE.pattern}$")
@@ -6214,19 +6238,6 @@ class _SpecCheck:
             except _Refuse as e:
                 self.err(f"setting {key}: {e}")
                 bad.add(i)
-
-    def indexed(self, o: Dict[str, Any], prefix: str) -> None:
-        if o.get("type") != "list" or scope_of(o) != "instance":
-            raise _Refuse(f"indexed env {prefix}{INDEX_SUFFIX} is for instance list options only")
-        mi = o.get("max_items")
-        if not isinstance(mi, int) or isinstance(mi, bool) or not 1 <= mi <= MAX_INDEXED:
-            raise _Refuse(f"indexed env {prefix}{INDEX_SUFFIX} needs max_items (1-{MAX_INDEXED})")
-        rx = re.compile(r"\$\{" + re.escape(prefix) + r"_([0-9]+)(\}|:?[-?+])")
-        for sc in self.scalars:
-            for mm in _interpolations(sc, rx):
-                n = int(mm.group(1)) if len(mm.group(1)) <= 18 else 0
-                if n < 1 or n > mi:
-                    raise _Refuse(f"compose.yml references {prefix}_{mm.group(1)}, beyond max_items {mi}")
 
     def identityless(self) -> bool:
         a = self.auth
@@ -6251,6 +6262,17 @@ class _SpecCheck:
             return self.person_id(o)
         if o.get("type") == "verified_email":
             return self.verified_email(o)
+        if o.get("type") == "records":
+            return self.records(o)
+        if o.get("type") == "device":
+            raise _Refuse("type device is for record fields only (a records option's fields, §13.19)")
+        fo = o.get("folder") if isinstance(o.get("folder"), dict) else {}
+        if _str(fo, "read_only_from"):
+            raise _Refuse("folder.read_only_from is for record fields only (§13.19)")
+        if o.get("folder_only") and o.get("type") != "path":
+            raise _Refuse("folder_only is for path options")
+        if _has(o, "render"):
+            raise _Refuse("render goes inside a delivery (only a record field has its own render)")
         scope = scope_of(o)
         if scope not in SCOPES:
             raise _Refuse(f"scope {json.dumps(_str(o, 'scope'))} must be instance, person, group or person_entered")
@@ -6301,6 +6323,253 @@ class _SpecCheck:
         self.deliveries(o)
         if scope == "person" and not _str(o, "resolve"):
             raise _Refuse("scope person needs resolve (how a person's rows combine: max, min, priority, union, intersection, any or all)")
+
+    # records (§13.19), as templates/records.go
+
+    RECORDS_OPTION_ONLY = ("required", "default", "privileged", "setup", "fixed_after_start", "profiles", "group_values",
+                           "resolve", "resolve_choices", "self_visible", "admin_override", "unique", "requires",
+                           "requires_any", "items", "pattern", "format", "target", "folder", "checks", "generate",
+                           "reserved", "render", "mode", "folder_only")
+    FIELD_REFUSED = ("scope", "section", "delivery", "group_values", "resolve", "resolve_choices", "setup",
+                     "fixed_after_start", "profiles", "self_visible", "admin_override", "privileged", "requires_any",
+                     "record", "writes_as", "needs")
+
+    def records(self, o: Dict[str, Any]) -> None:
+        if scope_of(o) != "instance":
+            raise _Refuse("a records option must have scope instance")
+        for name in self.RECORDS_OPTION_ONLY:
+            on = bool(o.get(name)) if name in ("required", "privileged", "setup", "fixed_after_start", "admin_override",
+                                                 "unique", "folder_only") else (_has(o, name) and (o.get(name) != "" or name == "default"))
+            if on:
+                raise _Refuse(f"a records option takes no {name} (its fields do: record.fields)")
+        mx = o.get("max_items")
+        if not isinstance(mx, int) or isinstance(mx, bool):
+            raise _Refuse(f"a records option needs max_items (1-{RECORDS_MAX_ITEMS}): every record set has a bound")
+        if not 1 <= mx <= RECORDS_MAX_ITEMS:
+            raise _Refuse(f"max_items {mx} must be 1-{RECORDS_MAX_ITEMS}")
+        mn = o.get("min_items")
+        if isinstance(mn, int) and not isinstance(mn, bool) and not 0 <= mn <= mx:
+            raise _Refuse(f"min_items {mn} must be 0-{mx} (at most max_items)")
+        r = o.get("record")
+        if not isinstance(r, dict):
+            raise _Refuse("a records option needs record: {label, fields}")
+        label = _str(r, "label")
+        if label == "" or len(label) > RECORD_LABEL_MAX or has_control(label):
+            raise _Refuse(f"record.label must be a single non-empty line of at most {RECORD_LABEL_MAX} characters")
+        flist = [f for f in (r.get("fields") or []) if isinstance(f, dict)]
+        if not flist:
+            raise _Refuse("record.fields: a record needs at least one field")
+        fields: Dict[str, Dict[str, Any]] = {}
+        for f in flist:
+            k = _str(f, "key")
+            if not RECORD_FIELD_KEY_RE.fullmatch(k):
+                raise _Refuse(f"record field {k}: key must match ^{RECORD_FIELD_KEY_RE.pattern}$")
+            if k in fields:
+                raise _Refuse(f"record field {k}: declared twice")
+            fields[k] = f
+        a, b = numbered_series(flist)
+        if a:
+            raise _Refuse(f"record fields {a} and {b}: {NUMBERED_SERIES_TEXT}")
+        self.records_delivery(o, flist)
+        bases: Dict[Tuple[str, str], str] = {}
+        for f in flist:
+            try:
+                self.record_field(o, f, fields, bases)
+            except _Refuse as e:
+                raise _Refuse(f"record field {_str(f, 'key')}: {e}") from None
+        title = _str(r, "title")
+        if title and (title not in fields or fields[title].get("type") != "string"):
+            raise _Refuse(f"record.title {title} must name a string field of the record")
+        seen: Set[str] = set()
+        for u in r.get("unique") or []:
+            uf = _str(u, "field") if isinstance(u, dict) else ""
+            if uf not in fields or fields[uf].get("type") != "string":
+                raise _Refuse(f"record.unique: {uf} must name a string field of the record")
+            if uf in seen:
+                raise _Refuse(f"record.unique: {uf} is listed twice")
+            seen.add(uf)
+            fold = _str(u, "fold")
+            if fold not in ("", "case", "none"):
+                raise _Refuse(f"record.unique: {uf}: fold {json.dumps(fold)} must be case or none")
+        for k in r.get("requires_any") or []:
+            if scalar_text(k) not in fields:
+                raise _Refuse(f"record.requires_any: {scalar_text(k)} is not a field of the record")
+
+    def records_delivery(self, o: Dict[str, Any], flist: List[Dict[str, Any]]) -> None:
+        n, hook = 0, False
+        for d in o.get("delivery") if isinstance(o.get("delivery"), list) else []:
+            d = d if isinstance(d, dict) else {}
+            if _str(d, "env"):
+                raise _Refuse("a records option can't be delivered through env (compose can't iterate over it): deliver it to a data file or a hook")
+            if isinstance(d.get("claim"), dict) or isinstance(d.get("header"), dict):
+                raise _Refuse("a records option is delivered to exactly one data file or hook")
+            if _has(d, "render"):
+                raise _Refuse("a records option's delivery takes no render: each field has its own render")
+            if isinstance(d.get("file"), dict):
+                n += 1
+                fd = d["file"]
+                fname = _str(fd, "name")
+                df = self.files.get(fname)
+                if df is None:
+                    raise _Refuse(f"file {fname} is not declared in files")
+                if _str(fd, "field") or _has(fd, "render"):
+                    raise _Refuse(f"file {fname}: a records option's delivery takes no field or render (each field has its own render)")
+                hook = hook or _str(df, "on_membership_change") == "hook"
+                if _str(df, "format") == "tsv":
+                    for f in flist:
+                        if f.get("type") == "secret":
+                            raise _Refuse(f"file {fname} is tsv: a secret field ({_str(f, 'key')}) goes only to a JSON file's {fname}.secrets.json")
+            elif _str(d, "hook"):
+                n += 1
+                h = self.hooks.get(_str(d, "hook"))
+                if h is None:
+                    raise _Refuse(f"hook {_str(d, 'hook')} is not declared in hooks")
+                if is_ai_hook(h) or "vpn" in (h.get("when") or []):
+                    raise _Refuse(f"hook {_str(d, 'hook')} is an ai or vpn hook: no option delivers to it")
+                hook = True
+        mount_only = any(f.get("type") in ("path", "device") for f in flist)
+        if n > 1:
+            raise _Refuse("a records option is delivered to exactly one data file or hook")
+        if n == 0 and not mount_only:
+            raise _Refuse("a records option needs one file or hook delivery (only a mount-only one, with path or device fields, may have none)")
+        live = _str(o, "applies") == "live" or any(_str(f, "applies") == "live" for f in flist)
+        if live and not hook:
+            raise _Refuse("applies: live means a hook applies it: deliver the records to a hook (or a file with on_membership_change: hook)")
+        if _str(o, "applies") == "reload" and self.m.get("reload") is None:
+            raise _Refuse("applies: reload needs the template's reload action")
+
+    def record_field(self, o: Dict[str, Any], f: Dict[str, Any], fields: Dict[str, Dict[str, Any]],
+                     bases: Dict[Tuple[str, str], str]) -> None:
+        t = _str(f, "type")
+        if t in OLD_TYPES:
+            raise _Refuse(f"type {t} is template contract v2: {OLD_TYPES[t]}")
+        if t == "records":
+            raise _Refuse("a record field can't be records (no nesting)")
+        if t in PERSON_TYPES:
+            raise _Refuse(f"a record field can't be {t} (one value per person: an option of its own)")
+        if t == "folder":
+            raise _Refuse(FOLDER_TYPE_REFUSAL)
+        if t not in RECORD_FIELD_TYPES:
+            raise _Refuse(f"unknown type {json.dumps(t)}")
+        why = file_sharing_fields(f)
+        if why:
+            raise _Refuse(why)
+        for name in self.FIELD_REFUSED:
+            if _has(f, name) and f.get(name) not in (False, "", None):
+                raise _Refuse(f"{name} is an option key, not a record field's (record.requires_any goes on the record)")
+        label, desc = _str(f, "label"), _str(f, "description")
+        if label == "" or len(label) > 64 or has_control(label):
+            raise _Refuse("label must be a single non-empty line of at most 64 characters")
+        if blen(desc) > 500 or any(c != "\n" and is_control_rune(c) for c in desc):
+            raise _Refuse("description must be at most 500 characters, without control characters")
+        applies = _str(f, "applies")
+        if applies and applies not in APPLIES:
+            raise _Refuse(f"applies {json.dumps(applies)} must be live, reload, next_request, next_sign_in, restart or account_creation")
+        if applies in ("next_request", "next_sign_in", "account_creation"):
+            raise _Refuse(f"applies {applies} is for per-person deliveries: a record field applies live, reload or restart")
+        if applies == "reload" and self.m.get("reload") is None:
+            raise _Refuse("applies: reload needs the template's reload action")
+        for k in f.get("requires") or []:
+            k = scalar_text(k)
+            if k == _str(f, "key"):
+                raise _Refuse("requires names itself")
+            if k not in fields:
+                raise _Refuse(f"requires {k}: not a field of the record")
+        if f.get("unique") and t != "list":
+            raise _Refuse("unique is for list fields (record.unique compares fields across records)")
+        if _has(f, "generate") and t != "secret":
+            raise _Refuse("generate is for secret fields")
+        rd = f.get("render") if isinstance(f.get("render"), dict) else None
+        if rd is not None:
+            if _str(rd, "format"):
+                raise _Refuse("render.format is refused on a record field: the record format is fixed (§13.7)")
+            if rd.get("expand_members") and t not in ("group", "groups"):
+                raise _Refuse("render.expand_members is for group and groups fields")
+        if f.get("folder_only") and t != "path":
+            raise _Refuse("folder_only is for path fields")
+        if t == "path":
+            self.record_path(o, f, fields, bases)
+        elif t == "device":
+            self.record_device(f)
+        elif _has(f, "target") or _has(f, "folder") or _str(f, "mode"):
+            raise _Refuse("target, folder and mode are for path and device fields")
+        fo = field_option(o, f)
+        why = self.folders.checks(fo)
+        if why:
+            raise _Refuse(why)
+        if t == "device":
+            return
+        self.path_and_secret(fo)
+
+    def record_path(self, o: Dict[str, Any], f: Dict[str, Any], fields: Dict[str, Dict[str, Any]],
+                    bases: Dict[Tuple[str, str], str]) -> None:
+        if not f.get("required"):
+            raise _Refuse("a record path field must be required: true (a record never owns a Docker volume)")
+        if _has(f, "default"):
+            raise _Refuse("a record path field takes no default")
+        tg = f.get("target") if isinstance(f.get("target"), dict) else None
+        if tg is None:
+            raise _Refuse("a path field needs a target {service, mount}")
+        svc, m = _str(tg, "service"), _str(tg, "mount")
+        if svc not in self.services:
+            raise _Refuse(f"target service {json.dumps(svc)} is not in compose.yml")
+        if m.count("{id}") != 1 or not m.endswith("/{id}"):
+            raise _Refuse(f"target mount {json.dumps(m)} must hold {{id}} exactly once, as its last segment (e.g. /shares/{{id}})")
+        base = m[:-len("/{id}")]
+        if not valid_mount(base) or "{" in base or "}" in base:
+            raise _Refuse(f"target mount {json.dumps(m)}: the base {json.dumps(base)} must be an absolute, clean container path (no ':')")
+        if not self.tmpfs_on(svc, base):
+            raise _Refuse(f"target mount {json.dumps(m)}: {base} must be a tmpfs of service {svc} (so only mounted records have anything to serve)")
+        for other in setting_options(self.m):
+            ot = other.get("target") if isinstance(other.get("target"), dict) else None
+            if other.get("type") == "path" and ot is not None and _str(ot, "service") == svc and _nested(_str(ot, "mount"), base):
+                raise _Refuse(f"target mount {json.dumps(m)} overlaps setting {_str(other, 'key')}'s target {_str(ot, 'mount')} on service {svc}")
+        for df in self.m.get("files") or []:
+            if isinstance(df, dict) and _str(df, "service") == svc and _nested(_str(df, "mount"), base):
+                raise _Refuse(f"target mount {json.dumps(m)} overlaps files[{_str(df, 'name')}] ({_str(df, 'mount')}) on service {svc}")
+        for (bsvc, b), w in sorted(bases.items()):
+            if bsvc == svc and _nested(b, base):
+                raise _Refuse(f"target mount {json.dumps(m)} overlaps record field {w}'s base {b} on service {svc}")
+        bases[(svc, base)] = _str(o, "key") + "." + _str(f, "key")
+        fd = f.get("folder") if isinstance(f.get("folder"), dict) else None
+        if fd is not None:
+            if _str(fd, "joins_group") == "gid_env":
+                raise _Refuse("folder.joins_group: gid_env can't be per record (compose can't name per-record variables): use group_add or template")
+            if fd.get("must_own"):
+                raise _Refuse("folder.must_own is not for record fields")
+            rof = _str(fd, "read_only_from")
+            if rof and (rof not in fields or fields[rof].get("type") != "bool"):
+                raise _Refuse(f"folder.read_only_from {rof} must name a bool field of the record")
+            why = self.folders.folder_option(field_option(o, f))
+            if why:
+                raise _Refuse(why)
+
+    def record_device(self, f: Dict[str, Any]) -> None:
+        tg = f.get("target") if isinstance(f.get("target"), dict) else None
+        if tg is None or not _str(tg, "service"):
+            raise _Refuse("a device field needs target: {service}")
+        if _str(tg, "service") not in self.services:
+            raise _Refuse(f"target service {json.dumps(_str(tg, 'service'))} is not in compose.yml")
+        if _str(tg, "mount"):
+            raise _Refuse("a device field's target takes no mount: the device has the same path in the container")
+        if _str(f, "mode") not in ("ro", "rw"):
+            raise _Refuse("a device field needs mode: ro or rw")
+        if _has(f, "folder"):
+            raise _Refuse("folder is for path fields")
+        if _has(f, "default"):
+            raise _Refuse("a device field takes no default")
+
+    def tmpfs_on(self, svc: str, d: str) -> bool:
+        s = self.services.get(svc) or {}
+        tf = s.get("tmpfs")
+        entries = [tf] if isinstance(tf, str) else (tf if isinstance(tf, list) else [])
+        for e in entries:
+            if isinstance(e, str) and go_clean(e.split(":", 1)[0]) == d:
+                return True
+        for v in s.get("volumes") or []:
+            if isinstance(v, dict) and v.get("type") == "tmpfs" and isinstance(v.get("target"), str) and go_clean(v["target"]) == d:
+                return True
+        return False
 
     def person_entered(self, o: Dict[str, Any]) -> None:
         t = o.get("type")
@@ -6619,8 +6888,6 @@ class _SpecCheck:
         if fname not in self.files:
             raise _Refuse(f"file {fname} is not declared in files")
         if _str(self.files[fname], "format") == "tsv":
-            if o.get("type") == "table":
-                raise _Refuse(f"file {fname} is tsv, which has no table rows: deliver a table to a JSON file")
             if o.get("type") == "secret":
                 raise _Refuse(f"file {fname} is tsv: a secret goes only to a JSON file's {fname}.secrets.json")
             # Hub H10: a tsv value is the default scalar / list text; json,
@@ -6702,7 +6969,7 @@ def claim_type_problem(o: Dict[str, Any], c: Dict[str, Any]) -> str:
     if jt == "bool":
         return boolean()
     if jt == "json":
-        if _str(rd, "format") == "json" or (t == "table" and _str(rd, "format") == ""):
+        if _str(rd, "format") == "json":
             return ""
         if t in ("int", "size", "duration"):
             return numeric(False)

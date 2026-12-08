@@ -1759,7 +1759,7 @@ class TestSettingsV3(Case):
             ("env render join with a backslash", hdr("{key: theme, label: T, type: list, items: {type: string}, delivery: [{env: THEME, render: {join: '\\'}}]}"), h, "theme", "an env value is single-quoted"),
             ("header render true with a quote", hdr("{key: quota, label: Q, type: bool, scope: person, default: false, resolve: any, applies: next_request, delivery: [{header: {name: X-Forwarded-Attr-Quota, render: {true: \"it's\"}}}]}"), s_compose(), "", ""),
             ("env yaml", hdr("{key: theme, label: T, type: list, items: {type: string}, delivery: [{env: THEME, render: {format: yaml}}]}"), h, "theme", "format yaml is multi-line"),
-            ("env csv table", hdr("{key: theme, label: T, type: table, columns: [{name: a, label: A, type: string}], delivery: [{env: THEME, render: {format: csv}}]}"), h, "theme", "format csv is multi-line"),
+            ("env csv list", hdr("{key: theme, label: T, type: list, items: {type: string}, delivery: [{env: THEME, render: {format: csv}}]}"), h, "theme", "format csv is multi-line"),
             ("header yaml", hdr("{key: quota, label: Q, type: list, items: {type: string}, scope: person, default: [], resolve: union, applies: next_request, delivery: [{header: {name: X-Forwarded-Attr-Quota, render: {format: yaml}}}]}"), h, "quota", "format yaml is multi-line"),
             ("file yaml list", hdr("{key: quota, label: Q, type: list, items: {type: string}, scope: person, default: [], resolve: union, delivery: [{file: {name: people, render: {format: yaml}}}]}") + people, s_compose(), "", ""),
             ("person_entered scalar file yaml", ff, s_compose(routers=router("demo", S_HOST, gated=False)), "mozilla_uid", "format yaml"),
@@ -1781,7 +1781,6 @@ class TestSettingsV3(Case):
             ("label of 64 runes", hdr("{key: theme, label: " + "é" * 64 + ", type: string}"), s_compose(s_env("THEME")), "", ""),
             ("label of 65 runes", hdr("{key: theme, label: " + "é" * 65 + ", type: string}"), h, "theme", "at most 64 characters"),
             ("choice label of 65 runes", hdr("{key: theme, label: T, type: enum, options: [{value: a, label: " + "é" * 65 + "}], default: a}"), h, "theme", "at most 64 characters"),
-            ("indexed item with a quote", hdr("{key: theme, label: T, type: list, items: {type: string}, max_items: 2, default: [\"it's\"], delivery: [{env: 'DISK_{n}'}]}"), h, "theme", "item 1: the value contains a single quote"),
         ])
 
     def test_render_matches_go(self) -> None:
@@ -1789,8 +1788,6 @@ class TestSettingsV3(Case):
         o = {"type": "list", "items": {"type": "string"}}
         self.assertEqual(v.render_value(o, ["https://x/?a=1&b=<2>"], {"format": "json"}).text, '["https://x/?a=1&b=<2>"]')
         self.assertEqual(v.render_value({"type": "string"}, "R&D", {"format": "json"}).text, '"R&D"')
-        tb = {"type": "table", "columns": [{"name": "a", "label": "A", "type": "string"}]}
-        self.assertEqual(v.render_value(tb, [{"a": "x&y"}], {}).text, '[{"a":"x&y"}]')
         self.assertIn("JSON escapes", v.env_text_problem('["a\\"b"]', True))
 
     """tests/validate.py check_settings mirrors the Hub's discover-time
@@ -1918,18 +1915,13 @@ class TestSettingsV3(Case):
             ("with ports[]", S_HDR + "ports:\n  - {key: THEME, label: T, protocol: tcp, container: 80, default: 8080, service: demo}\n" + s_opts("{key: theme, label: T, type: string}"), h, "theme", "THEME"),
             ("with port bind", S_HDR + "ports:\n  - {key: TRASH, label: T, protocol: tcp, container: 80, default: 8080, service: demo}\n" + s_opts("{key: x, label: T, type: string, delivery: [{env: TRASH_BIND}]}"), h, "x", "TRASH_BIND"),
             ("with client secret_env", S_OIDC + s_opts("{key: x, label: T, type: string, delivery: [{env: DEMO_SECRET}]}"), s_compose(oidc=True), "x", "DEMO_SECRET"),
+            # R8: the indexed form NAME_{n} is gone (no numbered series).
+            ("indexed refused", S_HDR + s_opts("{key: disks, label: D, type: list, items: {type: string}, max_items: 2, delivery: [{env: 'DISK_{n}'}]}"), h, "disks", "numbered env series are gone"),
+            ("other braces", S_HDR + s_opts("{key: disks, label: D, type: string, delivery: [{env: 'DISK_{i}'}]}"), h, "disks", "numbered env series are gone"),
             ("not referenced", S_HDR + s_opts("{key: missing, label: M, type: string}"), h, "missing", "not referenced"),
             ("only in a comment", S_HDR + s_opts("{key: missing, label: M, type: string}"), "# uses ${MISSING}\n" + h, "missing", "not referenced"),
             ("only as a key", S_HDR + s_opts("{key: missing, label: M, type: string}"), s_compose(S_HDR_ENV + "      ${MISSING}: x\n"), "missing", "not referenced"),
             ("hard-coded", S_HDR + s_opts("{key: hard, label: H, type: string}"), h, "hard", "hard-codes"),
-            ("indexed", S_HDR + s_opts("{key: disks, label: D, type: list, items: {type: string, pattern: '^/dev/.+$'}, max_items: 2, delivery: [{env: 'DISK_{n}'}]}"), s_compose(s_env("DISK_1", "DISK_2")), "", ""),
-            ("indexed no max_items", S_HDR + s_opts("{key: disks, label: D, type: list, items: {type: string}, delivery: [{env: 'DISK_{n}'}]}"), h, "disks", "max_items"),
-            ("indexed max_items over 64", S_HDR + s_opts("{key: disks, label: D, type: list, items: {type: string}, max_items: 65, delivery: [{env: 'DISK_{n}'}]}"), h, "disks", "max_items (1-64)"),
-            ("indexed unreferenced", S_HDR + s_opts("{key: disks, label: D, type: list, items: {type: string}, max_items: 3, delivery: [{env: 'DISK_{n}'}]}"), h, "disks", "DISK_3"),
-            ("indexed beyond max_items", S_HDR + s_opts("{key: disks, label: D, type: list, items: {type: string}, max_items: 1, delivery: [{env: 'DISK_{n}'}]}"), h, "disks", "DISK_2"),
-            ("indexed on string", S_HDR + s_opts("{key: disks, label: D, type: string, max_items: 2, delivery: [{env: 'DISK_{n}'}]}"), h, "disks", "list"),
-            ("other braces", S_HDR + s_opts("{key: disks, label: D, type: list, items: {type: string}, max_items: 2, delivery: [{env: 'DISK_{i}'}]}"), h, "disks", "NAME_{n}"),
-            ("indexed dup", S_HDR + s_opts("{key: disks, label: D, type: list, items: {type: string}, max_items: 2, delivery: [{env: 'DISK_{n}'}]}", "{key: d1, label: D, type: string, delivery: [{env: DISK_1}]}"), h, "d1", "DISK_1"),
             ("list hard-coded", S_HDR + s_opts("{key: theme, label: T, type: string}"), list_form, "theme", "hard-codes"),
         ])
 
@@ -2243,7 +2235,6 @@ class TestSettingsV3(Case):
             "{key: q, label: Q, type: enum, options: [{value: viewer, label: Viewer}, {value: admin, label: Admin}], default: admin}",
             "{key: q, label: Q, type: multi_enum, options: [{value: a, label: A}, {value: b, label: B}], default: [b, a, b], max_items: 2}",
             "{key: q, label: Q, type: list, items: {type: int, min: 1}, default: [1, 2]}",
-            "{key: q, label: Q, type: table, key_column: name, columns: [{name: name, label: N, type: string, required: true}, {name: port, label: P, type: int}], default: [{name: a, port: 80}, {name: b}]}",
             "{key: q, label: Q, type: groups, default: [admins, users_demo]}",
             "{key: q, label: Q, type: users, default: [Alice, bob]}",
             "{key: q, label: Q, type: user, default: alice.b}",
@@ -2283,14 +2274,6 @@ class TestSettingsV3(Case):
             "{key: q, label: Q, type: list, items: {type: string, min: 1}}": "items: min is not a constraint",
             "{key: q, label: Q, type: list, items: {type: int}, max_items: 1001}": "max_items must be 0-1000",
             "{key: q, label: Q, type: list, items: {type: int}, unique: true, default: [1, 1]}": "duplicate",
-            "{key: q, label: Q, type: table}": "column",
-            "{key: q, label: Q, type: table, columns: [{name: Name, label: N, type: string}]}": "columns: name",
-            "{key: q, label: Q, type: table, columns: [{name: a, label: A, type: string}, {name: a, label: B, type: int}]}": "listed twice",
-            "{key: q, label: Q, type: table, columns: [{name: a, label: A, type: size}]}": "columns: a: type",
-            "{key: q, label: Q, type: table, columns: [{name: a, label: A, type: string}], key_column: b}": "key_column b",
-            "{key: q, label: Q, type: table, key_column: a, columns: [{name: a, label: A, type: string}], default: [{a: x}, {a: x}]}": "duplicate a",
-            "{key: q, label: Q, type: table, columns: [{name: a, label: A, type: string, required: true}], default: [{a: ''}]}": "a is required",
-            "{key: q, label: Q, type: table, columns: [{name: a, label: A, type: string}], default: [{b: x}]}": "b is not a column",
             "{key: q, label: Q, type: groups, default: [\"bad group\"]}": "not a valid group name",
             "{key: q, label: Q, type: user, default: alice@example.com}": "not an email",
             "{key: q, label: Q, type: user, default: \"\\u212aelvin\"}": "ASCII",
@@ -2457,7 +2440,6 @@ class TestSettingsV3(Case):
             "{key: q, label: Q, type: int, delivery: [{hook: apply, render: {format: csv}}]}": "format csv is for list",
             "{key: q, label: Q, type: string, delivery: [{env: Q, render: {format: yaml}}]}": "format yaml is multi-line",
             "{key: q, label: Q, type: list, items: {type: string}, delivery: [{env: Q, render: {format: csv}}]}": "format csv is multi-line",
-            "{key: q, label: Q, type: table, columns: [{name: a, label: A, type: string}], delivery: [{env: Q, render: {format: yaml}}]}": "format yaml is multi-line",
             "{key: q, label: Q, type: duration, delivery: [{env: Q, render: {unit: GiB}}]}": "unit",
             "{key: q, label: Q, type: bool, delivery: [{env: Q, render: {integer: true}}]}": "integer",
             "{key: q, label: Q, type: list, items: {type: string}, delivery: [{env: Q, render: {join: \"\"}}]}": "join",
@@ -2471,7 +2453,6 @@ class TestSettingsV3(Case):
             "{key: q, label: Q, type: size, delivery: [{env: Q, render: {unit: TB}}]}",
             "{key: q, label: Q, type: list, items: {type: string}, delivery: [{env: Q, render: {join: \" \"}}]}",
             "{key: q, label: Q, type: list, items: {type: string}, delivery: [{hook: apply, render: {format: csv}}]}",
-            "{key: q, label: Q, type: table, columns: [{name: a, label: A, type: string}], delivery: [{hook: apply, render: {format: yaml}}]}",
             "{key: q, label: Q, type: bool, delivery: [{env: Q, render: {true: \"on\", false: \"off\"}}]}",
             "{key: q, label: Q, type: int, unit: days, delivery: [{env: Q, render: {unit: days}}]}",
             "{key: q, label: Q, type: duration, delivery: [{env: Q, render: {unit: d, integer: true}}]}",
@@ -2504,7 +2485,6 @@ class TestSettingsV3(Case):
             ("json unlimited null ok", c("size", "default: 1GiB, allow_unlimited: true", "json_type: json, render: {unlimited: 'null'}"), o, "", ""),
             ("json unlimited text", c("size", "default: 1GiB, allow_unlimited: true", "json_type: json, render: {unlimited: none}"), o, "v", "unlimited"),
             ("json unlimited NaN", c("size", "default: 1GiB, allow_unlimited: true", "json_type: json, render: {unlimited: NaN}"), o, "v", "unlimited"),
-            ("json table ok", c("table", "default: [], columns: [{name: a, label: A, type: string}]", "json_type: json"), o, "", ""),
             ("string anything", c("enum", "default: a, options: [{value: a, label: A}]", "json_type: string"), o, "", ""),
         ])
 
@@ -2810,11 +2790,7 @@ settings:
                         "${XY}": False, "$X": False, "${X-a}": True, "${X?err}": True, "${X:+y}": True}.items():
             with self.subTest(s=s):
                 self.assertEqual(v.compose_references(s, "X"), want)
-        o = "{key: disks, label: D, type: list, items: {type: string}, max_items: 2, delivery: [{env: 'DISK_{n}'}]}"
-        base = s_env("DISK_1", "DISK_2")
         self.cases([
-            ("escaped beyond", S_HDR + s_opts(o), s_compose(base + "      X: $${DISK_3}\n"), "", ""),
-            ("interpolated beyond", S_HDR + s_opts(o), s_compose(base + "      X: $$${DISK_3}\n"), "disks", "DISK_3"),
             ("escaped only", S_HDR + s_opts("{key: theme, label: T, type: string}"), s_compose("      THEME: $${THEME}\n"), "theme", "hard-codes"),
         ])
 
@@ -3717,7 +3693,8 @@ settings:
         def fmt(f: str) -> str:
             return FS_HEAD.replace(", format: tsv}", f + "}", 1)
         secret_opt = "{key: api, label: API, type: secret, delivery: [{file: {name: people}}]}"
-        table_opt = "{key: shares, label: Shares, type: table, columns: [{name: name, label: Name, type: string}], delivery: [{file: {name: people}}]}"
+        rec_secret = ("{key: shares, label: Shares, type: records, max_items: 4, delivery: [{file: {name: people}}], "
+                      "record: {label: Share, fields: [{key: name, label: Name, type: string}, {key: token, label: Token, type: secret}]}}")
         c = FS_COMPOSE
         self.cases([
             ("tsv", fmt(", format: tsv") + s_opts(FS_CONNECT), c, "", ""),
@@ -3726,8 +3703,8 @@ settings:
             ("xml", fmt(", format: xml") + s_opts(FS_CONNECT), c, "", 'files[people]: format "xml" must be json or tsv'),
             ("secret into tsv", FS_HEAD + s_opts(FS_CONNECT, secret_opt), c, "api", "tsv"),
             ("secret into json", fmt(", format: json") + s_opts(FS_CONNECT, secret_opt), c, "", ""),
-            ("table into tsv", FS_HEAD + s_opts(FS_CONNECT, table_opt), c, "shares", "tsv"),
-            ("table into json", fmt("") + s_opts(FS_CONNECT, table_opt), c, "", ""),
+            ("record secret into tsv", FS_HEAD + s_opts(FS_CONNECT, rec_secret), c, "shares", "tsv: a secret field (token)"),
+            ("record secret into json", fmt("") + s_opts(FS_CONNECT, rec_secret), c, "", ""),
         ])
 
     def test_tsv_refuses_render_format(self) -> None:
@@ -5933,6 +5910,32 @@ class MailTests(Case):
             self.assertIn(a, v.CORE_ALIASES)
         self.assertIn("portcullis-mail-wellknown", v.CORE_TRAEFIK_NAMES["routers"])
         self.assertIn("portcullis-mail-wellknown", v.CORE_TRAEFIK_NAMES["services"])
+
+
+class TestRecordsVectors(Case):
+    """tests/records_vectors.json: the records rules (contracts §13.19, R8)
+    case for case with the Hub's templates.TestRecordsVectors. The Hub's
+    internal/templates/testdata/records_vectors.json is the byte copy
+    (lint.yml compares them)."""
+
+    run_raw = TestSettingsV3.run_raw
+    cases = TestSettingsV3.cases
+
+    def test_records_vectors(self) -> None:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "records_vectors.json"), encoding="utf-8") as f:
+            vecs = json.load(f)
+        self.assertGreaterEqual(len(vecs), 60)
+        self.cases([(vec["name"], S_HDR + vec["settings"], s_compose(s_env(*vec["env"]), demo=vec["service"]), vec["key"], vec["want"]) for vec in vecs])
+
+    def test_byte_copy(self) -> None:
+        hub = os.environ.get("PORTCULLIS_HUB_DIR") or os.path.join(os.path.dirname(self._root), "portcullis-hub")
+        path = os.path.join(hub, "internal", "templates", "testdata", "records_vectors.json")
+        if not os.path.isfile(path):
+            self.skipTest(f"no Hub records_vectors.json at {hub}")
+        with open(path, "rb") as f:
+            want = f.read()
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "records_vectors.json"), "rb") as f:
+            self.assertEqual(f.read(), want)
 
 
 class TestPlacementVectors(unittest.TestCase):
