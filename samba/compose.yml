@@ -6,7 +6,6 @@ services:
     entrypoint: ["/portcullis/bin/start"]
     command: []
     environment:
-      PORTCULLIS_FLAVOUR: samba
       PORTCULLIS_INSTANCE: ${PORTCULLIS_INSTANCE:-samba}
       PORTCULLIS_LOCAL_NETWORKS: ${PORTCULLIS_LOCAL_NETWORKS}
       PORTCULLIS_SMB_PORT: ${SAMBA_SMB:-445}
@@ -18,22 +17,13 @@ services:
         www-data users ntp abuild utmp ping nogroup nobody sync shutdown halt guest
       # Finder's icon for the server (fruit:model).
       MIMIC_MODEL: MacSamba
-      # Each slot's folder gid, for force group (§13.15: this exact form).
-      PORTCULLIS_FOLDER_GID_SHARE1_FOLDER: ${PORTCULLIS_FOLDER_GID_SHARE1_FOLDER}
-      PORTCULLIS_FOLDER_GID_SHARE2_FOLDER: ${PORTCULLIS_FOLDER_GID_SHARE2_FOLDER}
-      PORTCULLIS_FOLDER_GID_SHARE3_FOLDER: ${PORTCULLIS_FOLDER_GID_SHARE3_FOLDER}
-      PORTCULLIS_FOLDER_GID_SHARE4_FOLDER: ${PORTCULLIS_FOLDER_GID_SHARE4_FOLDER}
-      PORTCULLIS_FOLDER_GID_SHARE5_FOLDER: ${PORTCULLIS_FOLDER_GID_SHARE5_FOLDER}
-      PORTCULLIS_FOLDER_GID_SHARE6_FOLDER: ${PORTCULLIS_FOLDER_GID_SHARE6_FOLDER}
-      PORTCULLIS_FOLDER_GID_SHARE7_FOLDER: ${PORTCULLIS_FOLDER_GID_SHARE7_FOLDER}
-      PORTCULLIS_FOLDER_GID_SHARE8_FOLDER: ${PORTCULLIS_FOLDER_GID_SHARE8_FOLDER}
     volumes:
       - ./templates/samba/bin:/portcullis/bin:ro
       # The homes setting replaces this with its host path.
       - samba-homes:/homes
     # Passdb and Samba's state on tmpfs: no hash reaches a volume or a backup.
-    # /shares (the image's VOLUME) is a small tmpfs: only a slot's assigned
-    # shared folder, mounted at /shares/<n>, is ever served.
+    # /shares (the image's VOLUME) is a small tmpfs: only a share's assigned
+    # shared folder, mounted by the Hub at /shares/<record id>, is served.
     tmpfs:
       - /run/portcullis:mode=0700,size=16m
       - /run/samba:mode=0755,size=16m

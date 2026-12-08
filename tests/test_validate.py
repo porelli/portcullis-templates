@@ -809,7 +809,11 @@ class TestRealTemplates(unittest.TestCase):
             with open(os.path.join(root, app, "manifest.yaml"), encoding="utf-8") as f:
                 m = yaml.safe_load(f)
             pats = []
+            opts = list(m["settings"]["options"])
             for o in m["settings"]["options"]:
+                if o.get("type") == "records":   # device fields (§13.19)
+                    opts += o["record"]["fields"]
+            for o in opts:
                 p = (o.get("items") or {}).get("pattern") if o.get("type") == "list" else o.get("pattern")
                 if p and p.startswith("^/dev/") and (key is None or o["key"] == key):
                     pats.append(p)
@@ -3217,19 +3221,12 @@ class TestFolders(Case):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         want = {
             ("immich", "external_library"): {"access": "read", "runs_as": {"uid": 0, "gid": 0}},
-            ("jellyfin", "movies_path"): {"access": "read", "runs_as": {"uid": 0, "gid": 0}, "joins_group": "group_add"},
-            ("jellyfin", "tv_path"): {"access": "read", "runs_as": {"uid": 0, "gid": 0}, "joins_group": "group_add"},
-            ("jellyfin", "music_path"): {"access": "read", "runs_as": {"uid": 0, "gid": 0}, "joins_group": "group_add"},
-            ("plex", "movies_path"): {"access": "read", "runs_as": {"uid_env": "PLEX_UID", "gid_env": "PLEX_GID"}, "joins_group": "gid_env"},
-            ("plex", "tv_path"): {"access": "read", "runs_as": {"uid_env": "PLEX_UID", "gid_env": "PLEX_GID"}, "joins_group": "gid_env"},
-            ("plex", "music_path"): {"access": "read", "runs_as": {"uid_env": "PLEX_UID", "gid_env": "PLEX_GID"}, "joins_group": "gid_env"},
+            ("jellyfin", "libraries.folder"): {"access": "read", "runs_as": {"uid": 0, "gid": 0}, "joins_group": "group_add"},
+            ("plex", "libraries.folder"): {"access": "read", "runs_as": {"uid_env": "PLEX_UID", "gid_env": "PLEX_GID"}, "joins_group": "gid_env"},
             ("motioneye", "media_path"): {"access": "write", "runs_as": {"uid": 0, "gid": 0}},
-            ("timemachine", "storage"): {"access": "write", "runs_as": {"uid_from": "uid", "gid_from": "uid"}, "joins_group": "template"},
-            ("timemachine", "avahi_services_dir"): {"access": "write", "runs_as": {"uid": 0, "gid": 0}},
             ("samba", "homes"): {"access": "write", "runs_as": {"uid_from": "uid", "gid_from": "uid"}, "joins_group": "template"},
             ("samba", "avahi_services_dir"): {"access": "write", "runs_as": {"uid": 0, "gid": 0}},
-            **{("samba", f"share{n}_folder"): {"access": "write", "runs_as": {"uid_from": "uid"}, "joins_group": "template"}
-               for n in range(1, 9)},
+            ("samba", "shares.folder"): {"access": "write", "runs_as": {"uid_from": "uid"}, "joins_group": "template", "read_only_from": "read_only"},
         }
         seen = set()
         for app in sorted(os.listdir(root)):
@@ -3238,7 +3235,12 @@ class TestFolders(Case):
                 continue
             with open(path, encoding="utf-8") as f:
                 m = yaml.safe_load(f)
+            opts = []
             for o in ((m.get("settings") or {}).get("options") or []):
+                opts.append(o)
+                if o.get("type") == "records":   # record path fields (§13.19)
+                    opts += [dict(f, key=o["key"] + "." + f["key"]) for f in o["record"]["fields"]]
+            for o in opts:
                 if o.get("type") != "path":
                     continue
                 seen.add((app, o["key"]))
@@ -3923,12 +3925,12 @@ settings:
         self.assertError(errors, "internal service is on portcullis-proxy")
 
     def test_sync_copies_identical(self) -> None:
-        """check_sync_copies: every template shipping bin/portcullis-sync has
-        the same bytes, and those templates are exactly SYNC_TEMPLATES."""
-        self.assertEqual(v.SYNC_TEMPLATES, {"samba", "timemachine"})
+        """check_sync_copies: only samba ships bin/portcullis-sync (the Time
+        Machine template is retired, ruling R3)."""
+        self.assertEqual(v.SYNC_TEMPLATES, {"samba"})
 
         def make(files: dict) -> List[str]:
-            for app in ("samba", "timemachine", "demo"):
+            for app in ("samba", "demo"):
                 d = os.path.join(self.tmp.name, app, "bin")
                 os.makedirs(d, exist_ok=True)
                 p = os.path.join(d, "portcullis-sync")
@@ -3938,36 +3940,21 @@ settings:
                     with open(p, "wb") as f:
                         f.write(files[app])
             r = v.Report()
-            v.check_sync_copies([v.Template(a) for a in ("samba", "timemachine", "demo")], r)
+            v.check_sync_copies([v.Template(a) for a in ("samba", "demo")], r)
             return r.errors
         same = b"#!/bin/sh\necho sync\n"
-        self.assertClean(make({"samba": same, "timemachine": same}))
-        errors = make({"samba": same, "timemachine": same[:-1] + b"!"})
-        # Filed under both templates (Task 15 Low): each one's error list shows it.
-        self.assertTrue([e for e in errors if e.startswith("samba/bin/portcullis-sync:")], "\n".join(errors))
-        self.assertTrue([e for e in errors if e.startswith("timemachine/bin/portcullis-sync:")], "\n".join(errors))
-        self.assertError(make({"samba": same, "timemachine": same, "demo": same}), "demo/bin/portcullis-sync")
-        self.assertError(make({"samba": same}), "timemachine")
-        self.assertError(make({"timemachine": same}), "samba/")
-        # Both templates exist (Task 17): a member missing from the repo is an
-        # error too, and the shippers must be exactly SYNC_TEMPLATES.
+        self.assertClean(make({"samba": same}))
+        self.assertError(make({"samba": same, "demo": same}), "demo/bin/portcullis-sync")
+        self.assertError(make({}), "samba/")
         r = v.Report()
         v.check_sync_copies([v.Template("demo")], r)
-        self.assertTrue([e for e in r.errors if e.startswith("samba/")], "\n".join(r.errors))
-        self.assertTrue([e for e in r.errors if e.startswith("timemachine/")], "\n".join(r.errors))
-        r = v.Report()
-        v.check_sync_copies([v.Template(a) for a in ("demo", "timemachine")], r)
         self.assertTrue([e for e in r.errors if e.startswith("samba/") and "not in the repo" in e], "\n".join(r.errors))
 
     def test_real_templates_ship_sync(self) -> None:
-        """The repo's shippers of bin/portcullis-sync are exactly samba and timemachine."""
+        """The repo's only shipper of bin/portcullis-sync is samba."""
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         shippers = {d for d in os.listdir(root) if os.path.isfile(os.path.join(root, d, "bin", "portcullis-sync"))}
-        self.assertEqual(shippers, {"samba", "timemachine"})
-        with open(os.path.join(root, "samba", "bin", "portcullis-sync"), "rb") as a, \
-                open(os.path.join(root, "timemachine", "bin", "portcullis-sync"), "rb") as b:
-            self.assertEqual(a.read(), b.read(), "portcullis-sync differs between samba and timemachine")
-
+        self.assertEqual(shippers, {"samba"})
 
 
 # ── AI support: the ai: block (contract §3.2, Hub ValidateAI) ──
@@ -5141,7 +5128,7 @@ networks:
                                 "Should refuse PORTCULLIS_UNPRIVILEGED_PORT_START")
 
     def test_expected_refusals(self) -> None:
-        """Test that pihole, adguard, scrutiny, esphome, motioneye, zigbee2mqtt, samba, timemachine
+        """Test that pihole, adguard, scrutiny, esphome, motioneye, zigbee2mqtt and samba
         are classified as expected."""
         expected = {
             "pihole": ("refused", "53/tcp"),
@@ -5152,7 +5139,6 @@ networks:
             "zigbee2mqtt": ("degraded", None),
             # R-POD2: per-person passwords need Docker for now.
             "samba": ("refused", "option share_password is a per-person password: per-person passwords need Docker for now"),
-            "timemachine": ("refused", "option share_password is a per-person password: per-person passwords need Docker for now"),
         }
 
         for app_id, (want_status, reason_substr) in expected.items():

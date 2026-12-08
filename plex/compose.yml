@@ -9,10 +9,10 @@ services:
     volumes:
       - plex-config:/config
       - plex-transcode:/transcode
-      # Mount your media library:
-      # - /path/to/movies:/data/movies
-      # - /path/to/tv:/data/tv
-      # - /path/to/music:/data/music
+    # The libraries (records): each folder is mounted by the Hub at
+    # /data/libraries/<id>; the base is a small tmpfs.
+    tmpfs:
+      - /data/libraries:mode=0755,size=64k
     networks:
       - default
       - portcullis-proxy

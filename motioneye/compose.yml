@@ -17,13 +17,9 @@ services:
       # volume with a host folder (same mount point).
       - motioneye-media:/var/lib/motioneye
       - ./templates/motioneye/healthcheck.sh:/portcullis/healthcheck.sh:ro
-    # Local (USB/V4L2) cameras listed in this instance's settings, nothing
-    # else. Empty slots map /dev/null under unused names.
-    devices:
-      - "${MOTIONEYE_VIDEO_1:-/dev/null}:${MOTIONEYE_VIDEO_1:-/dev/portcullis-unused-1}"
-      - "${MOTIONEYE_VIDEO_2:-/dev/null}:${MOTIONEYE_VIDEO_2:-/dev/portcullis-unused-2}"
-      - "${MOTIONEYE_VIDEO_3:-/dev/null}:${MOTIONEYE_VIDEO_3:-/dev/portcullis-unused-3}"
-      - "${MOTIONEYE_VIDEO_4:-/dev/null}:${MOTIONEYE_VIDEO_4:-/dev/portcullis-unused-4}"
+    # Local (USB/V4L2) cameras listed in this instance's settings (the
+    # cameras records), nothing else: the Hub writes one devices: entry per
+    # camera into its override (/dev/video0:/dev/video0:rw).
     # Healthy only while both accounts have a password and the UI answers.
     healthcheck:
       test: ["CMD", "sh", "/portcullis/healthcheck.sh"]

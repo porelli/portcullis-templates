@@ -107,6 +107,23 @@ jobs:
           curl -fsSL "https://raw.githubusercontent.com/porelli/portcullis-hub/$hub_ref/internal/templates/testdata/placement_vectors.json" -o /tmp/hub_placement_vectors.json
           cmp tests/placement_vectors.json /tmp/hub_placement_vectors.json
 
+      # tests/records_vectors.json is the Hub's
+      # internal/templates/testdata/records_vectors.json byte for byte (the
+      # records rules, contracts §13.19): both validators judge them alike.
+      - name: Records vectors match the Hub
+        env:
+          REF: ${{ github.head_ref || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --heads https://github.com/porelli/portcullis-hub.git "refs/heads/$REF" >/dev/null 2>&1; then
+            hub_ref="$REF"
+          else
+            hub_ref="main"
+          fi
+          echo "Checking records_vectors.json against portcullis-hub branch: $hub_ref"
+          curl -fsSL "https://raw.githubusercontent.com/porelli/portcullis-hub/$hub_ref/internal/templates/testdata/records_vectors.json" -o /tmp/hub_records_vectors.json
+          cmp tests/records_vectors.json /tmp/hub_records_vectors.json
+
       # tests/svg_vectors.json is the Hub's internal/svgsafe/testdata/vectors.json
       # byte for byte (the logo lint, contract §3): both lints refuse the same logos.
       - name: SVG vectors match the Hub

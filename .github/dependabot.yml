@@ -78,7 +78,6 @@ updates:
       - "/scrutiny"
       - "/soundcraft"
       - "/texturecraft"
-      - "/timemachine"
       - "/vaultwarden"
       - "/vectorcraft"
       - "/vikunja"
@@ -108,7 +107,6 @@ updates:
         patterns: ["*"]
         exclude-patterns:
           - "fireflyiii/core"
-          - "mbentley/timemachine"
           - "*servercontainers/samba"
           - "linuxserver/dokuwiki"
           - "plexinc/pms-docker"

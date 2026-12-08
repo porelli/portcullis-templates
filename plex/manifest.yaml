@@ -35,55 +35,50 @@ auth:
 
     Claim token required for initial setup.
 
-    **Shared folders:** pms-docker's first-run script sets the `plex` user's uid / gid from `PLEX_UID` / `PLEX_GID`, and Plex starts through `s6-setuidgid plex`, which resets the supplementary groups to plex's own in `/etc/group` (a `group_add` gid wouldn't reach Plex). So the library settings join a shared folder's group through `PLEX_GID` (`joins_group: gid_env`): the Hub writes the folder gid there.
+    **Shared folders:** pms-docker's first-run script sets the `plex` user's uid / gid from `PLEX_UID` / `PLEX_GID`, and Plex starts through `s6-setuidgid plex`, which resets the supplementary groups to plex's own in `/etc/group` (a `group_add` gid wouldn't reach Plex). So the libraries join a shared folder's group through `PLEX_GID` (`joins_group: gid_env`): the Hub writes the folder gid there.
 
-    Keep all three library settings on the same shared folder (subfolders are fine), or all on host paths; a library left empty doesn't count.
+    Keep every library on the same shared folder (subfolders are fine), or on host paths. Each library is mounted at `/data/libraries/<id>` (shown on its card in the Hub): add it in Plex at that path.
 
 settings:
   sections: [Libraries, Server]
   options:
-    - key: movies_path
-      label: Movies folder
-      description: Host path to your movies library
+    - key: libraries
+      label: Libraries
+      description: >-
+        Media folders the app reads, as many as you add. Each is mounted at
+        /data/libraries/<id> (shown on its card): add a library in the app pointing
+        at that path. Always mounted read-only.
       section: Libraries
-      type: path
-      folder:
-        access: read                  # always mounted read-only
-        # the image's plex user takes its ids from PLEX_UID / PLEX_GID (notes)
-        runs_as: {uid_env: PLEX_UID, gid_env: PLEX_GID}
-        joins_group: gid_env
-      target:
-        service: plex
-        mount: /data/movies
+      type: records
+      max_items: 64
       applies: restart
-    - key: tv_path
-      label: TV Shows folder
-      description: Host path to your TV shows library
-      section: Libraries
-      type: path
-      folder:
-        access: read                  # always mounted read-only
-        # the image's plex user takes its ids from PLEX_UID / PLEX_GID (notes)
-        runs_as: {uid_env: PLEX_UID, gid_env: PLEX_GID}
-        joins_group: gid_env
-      target:
-        service: plex
-        mount: /data/tv
-      applies: restart
-    - key: music_path
-      label: Music folder
-      description: Host path to your music library
-      section: Libraries
-      type: path
-      folder:
-        access: read                  # always mounted read-only
-        # the image's plex user takes its ids from PLEX_UID / PLEX_GID (notes)
-        runs_as: {uid_env: PLEX_UID, gid_env: PLEX_GID}
-        joins_group: gid_env
-      target:
-        service: plex
-        mount: /data/music
-      applies: restart
+      record:
+        label: Library
+        title: name
+        unique: [{field: name, fold: case}]
+        fields:
+          - key: name
+            label: Name
+            description: Your name for the folder (e.g. Movies); the panel shows it.
+            type: string
+            required: true
+            max_len: 64
+            applies: restart
+          - key: folder
+            label: Folder
+            description: >-
+              A shared folder or a host path holding the media. Every library
+              on a shared folder must use the same shared folder (subfolders
+              are fine), because Plex has one group.
+            type: path
+            required: true
+            target: {service: plex, mount: "/data/libraries/{id}"}
+            folder:
+              access: read                  # always mounted read-only
+              # the image's plex user takes its ids from PLEX_UID / PLEX_GID (notes)
+              runs_as: {uid_env: PLEX_UID, gid_env: PLEX_GID}
+              joins_group: gid_env
+            applies: restart
     - key: puid
       label: Plex user id
       description: >
@@ -100,7 +95,7 @@ settings:
       label: Plex group id
       description: >
         Group id Plex Media Server runs as inside the container (PLEX_GID; default 1001).
-        While a library setting uses a shared folder, the Hub sets it to the folder's group.
+        While a library uses a shared folder, the Hub sets it to the folder's group.
       section: Server
       type: int
       min: 1

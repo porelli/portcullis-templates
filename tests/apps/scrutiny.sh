@@ -36,3 +36,10 @@ if grep -q 'loadbalancer.server.port.*8080' "$COMPOSE"; then
 else
   fail "Traefik loadbalancer port mismatch (expected 8080)"
 fi
+
+# Static: the local devices are a records option of device fields
+# (contracts §13.19): no devices: slot lines in compose, the Hub writes one
+# devices: entry per record into its override.
+if [ "$(yq -r '.services.scrutiny.devices // "none"' "$COMPOSE")" = none ]; then pass "no devices: slots in compose.yml"; else fail "compose.yml still lists devices"; fi
+DEVREC=$(yq -r '.settings.options[] | select(.type == "records") | .record.fields[] | select(.type == "device") | [.target.service, .mode, (.required | tostring)] | join("|")' "$(dirname "$COMPOSE")/manifest.yaml")
+if [ "$DEVREC" = "scrutiny|ro|true" ]; then pass "a device field on scrutiny, mode ro"; else fail "device field: $DEVREC"; fi

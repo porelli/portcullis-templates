@@ -32,7 +32,7 @@ auth:
 
     **The gate:** the UI is on the instance's private network only; the gate in front of it (nginx, the only container on `portcullis-proxy`) answers Traefik's address alone, never forwards the Portcullis session (`Authorization`, access-token headers, forward-auth cookies), and is healthy (= routed) only while motionEye refuses an empty password for the `admin` and `user` account names.
 
-    **Cameras:** network cameras by URL (RTSP, HTTP/MJPEG; added in motionEye, reached outbound from the container) and up to four local V4L2 cameras listed in the **Local cameras** setting (e.g. `/dev/video0`; only those are passed in, not privileged, so several instances can each use their own; a path that doesn't exist on the host stops the container from starting). Live view goes through motionEye's own UI; motion's direct streaming ports (8081+, "Video Streaming" in the camera settings) are not published, so direct stream URLs only work inside the instance.
+    **Cameras:** network cameras by URL (RTSP, HTTP/MJPEG; added in motionEye, reached outbound from the container) and the local V4L2 cameras listed in the **Local cameras** setting (e.g. `/dev/video0`; only those are passed in, not privileged, so several instances can each use their own; a path that doesn't exist on the host stops the container from starting). Live view goes through motionEye's own UI; motion's direct streaming ports (8081+, "Video Streaming" in the camera settings) are not published, so direct stream URLs only work inside the instance.
 
     **Storage:** set **Storage folder** to a host path (e.g. `/srv/cctv`) to record there instead of the instance's media volume; keep an eye on its size (motionEye's own "Preserve" settings delete old media).
 
@@ -63,14 +63,24 @@ settings:
     - key: cameras
       label: Local cameras
       description: >
-        Device paths of local (USB/V4L2) cameras, e.g. /dev/video0 (up to 4;
-        empty = none).
-      type: list
-      items: {type: string, pattern: '^/dev/[A-Za-z0-9_+-][A-Za-z0-9._+-]*(/[A-Za-z0-9_+-][A-Za-z0-9._+-]*)*$'}
-      max_items: 4
-      unique: true
+        Local (USB/V4L2) cameras, as many as you add (e.g. /dev/video0).
+        Network cameras need none: add them in motionEye.
+      type: records
+      max_items: 16
       applies: restart
-      delivery: [{env: "MOTIONEYE_VIDEO_{n}"}]
+      record:
+        label: Camera
+        title: device
+        fields:
+          - key: device
+            label: Device
+            description: The camera's device path on the host, e.g. /dev/video0.
+            type: device
+            required: true
+            pattern: '^/dev/[A-Za-z0-9_+-][A-Za-z0-9._+-]*(/[A-Za-z0-9_+-][A-Za-z0-9._+-]*)*$'
+            target: {service: motioneye}
+            mode: rw
+            applies: restart
 
 env:
   - key: MOTIONEYE_ADMIN_PASSWORD

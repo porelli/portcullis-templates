@@ -46,45 +46,39 @@ auth:
 settings:
   sections: [Libraries]
   options:
-    - key: movies_path
-      label: Movies folder
-      description: Host path to your movies library
+    - key: libraries
+      label: Libraries
+      description: >-
+        Media folders the app reads, as many as you add. Each is mounted at
+        /data/libraries/<id> (shown on its card): add a library in the app pointing
+        at that path. Always mounted read-only.
       section: Libraries
-      type: path
-      folder:
-        access: read                  # always mounted read-only
-        runs_as: {uid: 0, gid: 0}     # the image runs as root (no compose user:)
-        joins_group: group_add        # the default
-      target:
-        service: jellyfin
-        mount: /data/movies
+      type: records
+      max_items: 64
       applies: restart
-    - key: tv_path
-      label: TV Shows folder
-      description: Host path to your TV shows library
-      section: Libraries
-      type: path
-      folder:
-        access: read                  # always mounted read-only
-        runs_as: {uid: 0, gid: 0}     # the image runs as root (no compose user:)
-        joins_group: group_add        # the default
-      target:
-        service: jellyfin
-        mount: /data/tv
-      applies: restart
-    - key: music_path
-      label: Music folder
-      description: Host path to your music library
-      section: Libraries
-      type: path
-      folder:
-        access: read                  # always mounted read-only
-        runs_as: {uid: 0, gid: 0}     # the image runs as root (no compose user:)
-        joins_group: group_add        # the default
-      target:
-        service: jellyfin
-        mount: /data/music
-      applies: restart
+      record:
+        label: Library
+        title: name
+        unique: [{field: name, fold: case}]
+        fields:
+          - key: name
+            label: Name
+            description: Your name for the folder (e.g. Movies); the panel shows it.
+            type: string
+            required: true
+            max_len: 64
+            applies: restart
+          - key: folder
+            label: Folder
+            description: A shared folder or a host path holding the media.
+            type: path
+            required: true
+            target: {service: jellyfin, mount: "/data/libraries/{id}"}
+            folder:
+              access: read                  # always mounted read-only
+              runs_as: {uid: 0, gid: 0}     # the image runs as root (no compose user:)
+              joins_group: group_add        # the default
+            applies: restart
 
 env:
   - key: JELLYFIN_ADMIN_PASSWORD

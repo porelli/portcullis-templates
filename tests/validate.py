@@ -2847,10 +2847,9 @@ def check_cross(templates: List[Template], r: Report) -> None:
 # The file-sharing templates' converge script (contract §13.17): one
 # reviewed copy, byte-identical in exactly these templates, every one of
 # them in the repo and shipping it.
-SYNC_TEMPLATES = {"samba", "timemachine"}
+SYNC_TEMPLATES = {"samba"}
 SYNC_SCRIPT = os.path.join("bin", "portcullis-sync")
-SYNC_HINT = ("portcullis-sync is shared by the file-sharing templates (contract §13.17): copy the reviewed one, "
-             "byte for byte, and change both together")
+SYNC_HINT = "portcullis-sync is the Samba template's converge script (contract §13.17): only samba ships it"
 
 
 def check_sync_copies(templates: List[Template], r: Report) -> None:
@@ -5321,7 +5320,11 @@ class FolderCheck:
         """gidEnvLeaks: per gid_env join variable, the first other service
         (sorted) whose compose user: gid or group_add reads it."""
         targets: Dict[str, Set[str]] = {}
-        for o in self.options:
+        opts = list(self.options)
+        for rec in self.options:   # record path fields join like options (§13.19)
+            if rec.get("type") == "records" and isinstance(rec.get("record"), dict):
+                opts += [f for f in rec["record"].get("fields") or [] if isinstance(f, dict)]
+        for o in opts:
             f, ra, tg = o.get("folder"), runs_as_of(o), o.get("target")
             if not isinstance(f, dict) or _str(f, "joins_group") != JOIN_GID_ENV or ra is None or not _str(ra, "gid_env") \
                     or not isinstance(tg, dict):
@@ -6378,8 +6381,8 @@ class _SpecCheck:
             except _Refuse as e:
                 raise _Refuse(f"record field {_str(f, 'key')}: {e}") from None
         title = _str(r, "title")
-        if title and (title not in fields or fields[title].get("type") != "string"):
-            raise _Refuse(f"record.title {title} must name a string field of the record")
+        if title and (title not in fields or fields[title].get("type") not in ("string", "device")):
+            raise _Refuse(f"record.title {title} must name a string or device field of the record")
         seen: Set[str] = set()
         for u in r.get("unique") or []:
             uf = _str(u, "field") if isinstance(u, dict) else ""
@@ -6485,6 +6488,9 @@ class _SpecCheck:
                 raise _Refuse("render.format is refused on a record field: the record format is fixed (§13.7)")
             if rd.get("expand_members") and t not in ("group", "groups"):
                 raise _Refuse("render.expand_members is for group and groups fields")
+            if rd.get("expand_members") and not any(isinstance(x, dict) and isinstance(x.get("file"), dict)
+                                                    for x in (o.get("delivery") if isinstance(o.get("delivery"), list) else [])):
+                raise _Refuse("render.expand_members needs the records' file delivery (a data file holds the members)")
         if f.get("folder_only") and t != "path":
             raise _Refuse("folder_only is for path fields")
         if t == "path":
@@ -6533,8 +6539,6 @@ class _SpecCheck:
         bases[(svc, base)] = _str(o, "key") + "." + _str(f, "key")
         fd = f.get("folder") if isinstance(f.get("folder"), dict) else None
         if fd is not None:
-            if _str(fd, "joins_group") == "gid_env":
-                raise _Refuse("folder.joins_group: gid_env can't be per record (compose can't name per-record variables): use group_add or template")
             if fd.get("must_own"):
                 raise _Refuse("folder.must_own is not for record fields")
             rof = _str(fd, "read_only_from")
@@ -9071,6 +9075,18 @@ def runtime_compat(t: Template, rt: str, env: Optional[Dict[str, str]] = None, p
     raise ValueError(f"unknown runtime {rt!r}")
 
 
+def _device_field_service(t: Template, svc: str) -> bool:
+    """deviceFieldService: a records option has a device field targeting
+    service svc (contracts §13.19): degraded ("device slots")."""
+    for o in setting_options(t.manifest if isinstance(t.manifest, dict) else {}):
+        rec = o.get("record") if o.get("type") == "records" else None
+        for f in (rec.get("fields") or []) if isinstance(rec, dict) else []:
+            tg = f.get("target") if isinstance(f, dict) else None
+            if isinstance(f, dict) and f.get("type") == "device" and isinstance(tg, dict) and _str(tg, "service") == svc:
+                return True
+    return False
+
+
 def _podman_compat(t: Template, env: Optional[Dict[str, str]], port_start: int) -> Tuple[str, List[str]]:
     """Classify a template under rootless Podman, as the Hub's rootlessCompat
     (portcullis-hub internal/templates/runtimecompat.go).
@@ -9145,6 +9161,8 @@ def _podman_compat(t: Template, env: Optional[Dict[str, str]], port_start: int) 
         nm = svc.get("network_mode")
         if "network_mode" in svc and not isinstance(nm, (dict, list)) and _rootless_resolve(_go_scalar(nm), env) == "host":
             degrade(f"host networking: published ports must stay at or above {port_start}")
+        if _device_field_service(t, name):
+            degrade(f"service {name} has device slots: host devices can't be passed under rootless Podman")
 
     manifest = t.manifest if isinstance(t.manifest, dict) else {}
     ports = manifest.get("ports")
@@ -9849,6 +9867,8 @@ def _kube_compat(t: Template, env: Optional[Dict[str, str]], labels: bool = True
         if not _kube_scalar(svc, "user", env) and any(
                 v != SECRETS_VOLUME_KEY for v in _kube_named_volumes(svc.get("volumes"), env)):
             c.refuse(f"service {name} mounts a volume but has no numeric user")
+        if _device_field_service(t, name):
+            c.degrade(f"service {name} has device slots: host devices can't be passed on Kubernetes")
 
     _kube_aliases_check(c, services, env)
     _kube_volume_types(c, services, env)

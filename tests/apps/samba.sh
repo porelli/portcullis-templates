@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Test: Samba (router-less file sharing over hardened SMB3, contract
-# §13.17): per-person Home shares and up to 8 shared-folder slots with
-# reader and writer groups. No Hub in templates CI: the test writes what the
-# Hub would — the tsv people file (readers / writers already expanded to
-# members), the per-person .nt hash files (uid 10001, 0600), each slot's
-# shared folder (root:<gid> 2770, bind-mounted at /shares/<n>) and its
-# PORTCULLIS_FOLDER_GID_SHARE<n>_FOLDER — boots the template and talks SMB
+# §13.17, §13.19): per-person Home shares and the shares records (as many as
+# the admin adds, each with readers and writers, read-only, Time Machine and
+# an IP filter). No Hub in templates CI: the test writes what the Hub would
+# — the tsv people file (record lines with the Hub-derived @ fields,
+# readers / writers already expanded to members), the per-person .nt hash
+# files (uid 10001, 0600), each record's shared folder (root:<gid> 2770,
+# bind-mounted at /shares/<record id>) — boots the template and talks SMB
 # to it with the runner's smbclient, run inside client containers' network
 # namespaces (nsenter) so Samba sees their addresses: one inside the test
 # Local networks, one outside.
@@ -56,25 +57,29 @@ else
 fi
 BAD_ENV=$(yq -r '.services.samba.environment | keys | .[]' "$COMPOSE" | grep -E '^(ACCOUNT_|UID_|GROUP_|GROUPS_|SAMBA_|AVAHI_|WSDD2_|NETBIOS_|PORTCULLIS_SYNC_ROOT$)' || true)
 if [ -z "$BAD_ENV" ]; then pass "compose sets no ACCOUNT_* / GROUP_* / SAMBA_* / image knob"; else fail "compose sets: $BAD_ENV"; fi
-GIDS_OK=1
-for n in 1 2 3 4 5 6 7 8; do
-  v=$(yq -r ".services.samba.environment.PORTCULLIS_FOLDER_GID_SHARE${n}_FOLDER" "$COMPOSE")
-  [ "$v" = "\${PORTCULLIS_FOLDER_GID_SHARE${n}_FOLDER}" ] || { GIDS_OK=; fail "slot $n gid env: $v"; }
-  t=$(yq -r ".settings.options[] | select(.key == \"share${n}_folder\") | [.target.mount, (.requires_any | join(\",\")), .folder.joins_group, .folder.runs_as.uid_from] | join(\"|\")" "$MANIFEST")
-  [ "$t" = "/shares/$n|share${n}_readers,share${n}_writers|template|uid" ] || { GIDS_OK=; fail "slot $n folder option: $t"; }
-  for k in readers writers; do
-    d=$(yq -r ".settings.options[] | select(.key == \"share${n}_$k\") | [.type, (.delivery[0].file.name), (.delivery[0].file.render.expand_members | tostring)] | join(\"|\")" "$MANIFEST")
-    [ "$d" = "groups|people|true" ] || { GIDS_OK=; fail "slot $n $k: $d"; }
-  done
+REC=$(yq -r '.settings.options[] | select(.key == "shares") | [.type, (.max_items | tostring), .record.title, (.record.requires_any | join(",")), (.delivery[0].file.name)] | join("|")' "$MANIFEST")
+FOLDER=$(yq -r '.settings.options[] | select(.key == "shares") | .record.fields[] | select(.key == "folder") | [.target.mount, .folder.joins_group, .folder.runs_as.uid_from, .folder.read_only_from, (.folder_only | tostring), (.required | tostring)] | join("|")' "$MANIFEST")
+if [ "$REC" = "records|64|name|readers,writers|people" ] && [ "$FOLDER" = "/shares/{id}|template|uid|read_only|true|true" ]; then
+  pass "shares: a records option (at most 64), folder at /shares/{id}, shared folders only, read_only_from read_only"
+else
+  fail "shares records: $REC / $FOLDER"
+fi
+if [ "$(yq -r '.settings.options[] | select(.key | test("^share[0-9]")) | .key' "$MANIFEST")" = "" ] \
+    && ! grep -q PORTCULLIS_FOLDER_GID <<< "$(yq -r '.services.samba.environment | keys | .[]' "$COMPOSE")"; then
+  pass "no numbered share slots, no per-slot gid env"
+else
+  fail "numbered slots left"
+fi
+for k in readers writers; do
+  d=$(yq -r ".settings.options[] | select(.key == \"shares\") | .record.fields[] | select(.key == \"$k\") | [.type, (.render.expand_members | tostring)] | join(\"|\")" "$MANIFEST")
+  if [ "$d" = "groups|true" ]; then pass "shares.$k: groups, expanded to members"; else fail "shares.$k: $d"; fi
 done
-[ -z "$GIDS_OK" ] || pass "8 slots: /shares/<n>, requires_any readers/writers, expanded groups, PORTCULLIS_FOLDER_GID_SHARE<n>_FOLDER in env"
 if [ "$(yq -r '.hooks[] | select(.name == "sync") | [.service, (.command | join(" ")), (.when | join(",")), .timeout] | join("|")' "$MANIFEST")" \
     = 'samba|/portcullis/bin/portcullis-sync|start,settings_change,membership_change,credential_change|60s' ]; then
   pass "sync hook: portcullis-sync on start, settings, membership and credential changes"
 else
   fail "hooks: sync"
 fi
-if cmp -s "$DIR/bin/portcullis-sync" timemachine/bin/portcullis-sync; then pass "bin/portcullis-sync is byte-identical to timemachine's"; else fail "bin/portcullis-sync differs from timemachine's"; fi
 
 docker pull -q "$IMAGE" > /dev/null
 # The image's own accounts and groups are reserved usernames.
@@ -125,15 +130,18 @@ WORK=$(mktemp -d)
 PEOPLE_DIR="$WORK/appfiles/samba/people"
 SECRETS_DIR="$WORK/secrets/samba/share_password"
 AVAHI_DIR="$WORK/avahi"
-FAMILY="$WORK/folders/family"   # slot 1, folder gid 60001
-PHOTOS="$WORK/folders/photos"   # slot 2, folder gid 60002
+FAMILY="$WORK/folders/family"   # record famaaaaa, folder gid 60001
+PHOTOS="$WORK/folders/photos"   # record phoaaaaa, folder gid 60002
+ARCHIVE="$WORK/folders/archive" # record arcaaaaa, read-only, gid 60003
+BACKUPS="$WORK/folders/backups" # record tmbaaaaa, Time Machine, gid 60004
+LAN="$WORK/folders/lan"         # records lanaaaaa / lanbaaaa, IP filters, gid 60005
+MANY="$WORK/folders/many"       # records mny2aaaa … mnybaaaa: ten more shares, gid 60006
 OVERRIDE="$WORK/override.yml"
 NET=192.168.232
 SMB_IP=$NET.10
 IN_IP=$NET.50
 OUT_IP=$NET.70
 export PORTCULLIS_LOCAL_NETWORKS="$NET.48/28,fd00:2::/64"
-export PORTCULLIS_FOLDER_GID_SHARE1_FOLDER=60001 PORTCULLIS_FOLDER_GID_SHARE2_FOLDER=60002
 
 cleanup() {
   docker rm -f smb-cli-in smb-cli-out > /dev/null 2>&1 || true
@@ -153,6 +161,13 @@ sudo chmod 0755 "$AVAHI_DIR"
 # What the Hub's folder apply makes of a shared folder: root:<gid>, setgid.
 sudo install -d -o 0 -g 60001 -m 2770 "$FAMILY"
 sudo install -d -o 0 -g 60002 -m 2770 "$PHOTOS"
+sudo install -d -o 0 -g 60003 -m 2770 "$ARCHIVE"
+sudo install -d -o 0 -g 60004 -m 2770 "$BACKUPS"
+sudo install -d -o 0 -g 60005 -m 2770 "$LAN"
+sudo install -d -o 0 -g 60006 -m 2770 "$MANY"
+echo "kept" | sudo tee "$ARCHIVE/old.txt" > /dev/null
+MANY_IDS="mny2aaaa mny3aaaa mny4aaaa mny5aaaa mny6aaaa mny7aaaa mnyaaaaa mnybaaaa mnycaaaa mnydaaaa"
+for i in $MANY_IDS; do sudo install -d -o 0 -g 60006 -m 2770 "$MANY/$i"; done
 
 # people <tsv line>...: the Hub's people file (version + instance first,
 # the rest sorted), 0640 uid 10001, atomically.
@@ -162,6 +177,16 @@ people() {
   sudo install -o 10001 -g 10001 -m 0640 "$tmp" "$PEOPLE_DIR/.people.tsv.tmp"
   sudo mv -f "$PEOPLE_DIR/.people.tsv.tmp" "$PEOPLE_DIR/people.tsv"
   rm -f "$tmp"
+}
+# share <id> <position> <gid> [field=value]...: one shares record as the
+# Hub writes it (its @ fields, then the fields).
+share() {
+  local id=$1 pos=$2 gid=$3 kv ro=false
+  shift 3
+  for kv in "$@"; do [ "$kv" != read_only=true ] || ro=true; done
+  printf 'record|shares|%s|@position|%s\nrecord|shares|%s|@folder.mount|/shares/%s\n' "$id" "$pos" "$id" "$id"
+  printf 'record|shares|%s|@folder.gid|%s\nrecord|shares|%s|@folder.read_only|%s\nrecord|shares|%s|@folder.uid|\n' "$id" "$gid" "$id" "$ro" "$id"
+  for kv in "$@"; do printf 'record|shares|%s|%s|%s\n' "$id" "${kv%%=*}" "${kv#*=}"; done
 }
 # nthash <password>: uppercase hex MD4(UTF-16LE(password)), like the Hub.
 nthash() {
@@ -225,8 +250,13 @@ services:
       - {type: bind, source: $PEOPLE_DIR, target: /portcullis/data, read_only: true}
       - {type: bind, source: $SECRETS_DIR, target: /portcullis/secrets, read_only: true}
       - {type: bind, source: $AVAHI_DIR, target: /portcullis/avahi}
-      - {type: bind, source: $FAMILY, target: /shares/1, bind: {create_host_path: false}}
-      - {type: bind, source: $PHOTOS, target: /shares/2, bind: {create_host_path: false}}
+      - {type: bind, source: $FAMILY, target: /shares/famaaaaa, bind: {create_host_path: false}}
+      - {type: bind, source: $PHOTOS, target: /shares/phoaaaaa, bind: {create_host_path: false}}
+      - {type: bind, source: $ARCHIVE, target: /shares/arcaaaaa, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: $BACKUPS, target: /shares/tmbaaaaa, bind: {create_host_path: false}}
+      - {type: bind, source: $LAN, target: /shares/lanaaaaa, bind: {create_host_path: false}}
+      - {type: bind, source: $LAN, target: /shares/lanbaaaa, bind: {create_host_path: false}}
+$(for i in $MANY_IDS; do echo "      - {type: bind, source: $MANY/$i, target: /shares/$i, bind: {create_host_path: false}}"; done)
 ${1:-}
     networks:
       default:
@@ -322,14 +352,14 @@ set +e
 
 # ── nobody eligible ──────────────────────────────────────────
 people 'value|advertise|false' 'value|connect_address|nas.example' \
-  'value|share1_name|Family' 'value|share1_readers|bob' 'value|share1_writers|alice'
+  "$(share famaaaaa 1 60001 name=Family readers=bob writers=alice)"
 boot
 if wait_listening; then pass "smbd listens on 445 with nobody eligible"; else fail "smbd not listening"; exit 1; fi
 if wait_healthy healthy; then pass "healthcheck: healthy (smb.conf verifies, smbd runs)"; else fail "healthcheck: $HEALTH"; fi
 if [ -z "$(docker exec "$C" pdbedit -L 2> /dev/null)" ]; then pass "nobody: pdbedit -L empty"; else fail "nobody: passdb has $(docker exec "$C" pdbedit -L)"; fi
 if [ "$(passwd_names)" = "$IMAGE_USERS" ]; then pass "no default account: /etc/passwd is the image's own"; else fail "accounts: $(passwd_names) (image: $IMAGE_USERS)"; fi
 SECTIONS=$(docker exec "$C" grep '^\[' /etc/samba/smb.conf | tr '\n' ' ')
-if [ "$SECTIONS" = "[global] " ]; then pass "smb.conf has [global] only (a slot without people isn't rendered)"; else fail "smb.conf sections: $SECTIONS"; fi
+if [ "$SECTIONS" = "[global] " ]; then pass "smb.conf has [global] only (a share without people isn't rendered)"; else fail "smb.conf sections: $SECTIONS"; fi
 if docker exec "$C" test -e /.initialized || docker exec "$C" test -e /etc/avahi/services/samba.service || logs_have 'Welcome to the ghcr.io/servercontainers/samba'; then
   fail "the image's entrypoint ran (/.initialized, samba.service or its banner)"
 else
@@ -354,14 +384,12 @@ else
 fi
 
 # ── people ───────────────────────────────────────────────────
-# Family (slot 1): alice writes, bob reads. Photos (slot 2): alice reads.
+# Family: alice writes, bob reads. Photos: alice reads.
 # dave is in the population with a password, in neither group. carol has
 # no password yet.
 PEOPLE_ALL=('value|advertise|true' 'value|connect_address|nas.example'
   'person|alice|uid|20000' 'person|bob|uid|20001' 'person|carol|uid|20002' 'person|dave|uid|20003')
-people "${PEOPLE_ALL[@]}" \
-  'value|share1_name|Family' 'value|share1_readers|bob' 'value|share1_writers|alice' \
-  'value|share2_name|Photos' 'value|share2_readers|alice' 'value|share2_writers|'
+people "${PEOPLE_ALL[@]}" "$(share famaaaaa 1 60001 name=Family readers=bob writers=alice)" "$(share phoaaaaa 2 60002 name=Photos readers=alice writers=)"
 nt alice "$PW_ALICE"; nt bob "$PW_BOB"; nt dave "$PW_DAVE"
 OUT=$(hook start); RC=$?
 if [ "$RC" = 0 ] && [ "$(grep -c '^PORTCULLIS-REPORT {"version":1,' <<< "$OUT")" = 1 ]; then pass "hook applied, exactly one report line"; else fail "hook rc $RC: $OUT"; fi
@@ -405,9 +433,9 @@ if grep -qxF $'\tpath = /homes/%u' <<< "$S_HOME" && grep -qxF $'\tvalid users = 
 else
   fail "testparm [Home]: $S_HOME"
 fi
-if grep -qxF $'\tpath = /shares/1' <<< "$S_FAM" && grep -qxF $'\tvalid users = alice bob' <<< "$S_FAM" \
+if grep -qxF $'\tpath = /shares/famaaaaa' <<< "$S_FAM" && grep -qxF $'\tvalid users = alice bob' <<< "$S_FAM" \
     && grep -qxF $'\twrite list = alice' <<< "$S_FAM" && grep -qxF $'\tforce group = pfg60001' <<< "$S_FAM"; then
-  pass "testparm [Family]: /shares/1, valid users = alice bob, write list = alice, force group = pfg60001"
+  pass "testparm [Family]: /shares/<id>, valid users = alice bob, write list = alice, force group = pfg60001"
 else
   fail "testparm [Family]: $S_FAM"
 fi
@@ -451,19 +479,19 @@ refused "bob opening a share named homes" smb-cli-in homes bob "$PW_BOB" -c ls
 
 # ── shared folders ───────────────────────────────────────────
 works "alice (writer) writes to Family" smb-cli-in Family alice "$PW_ALICE" -c "put $WORK/hello.txt alice.txt; mkdir albums"
-if [ "$(docker exec -u 20001:60001 "$C" stat -c '%u:%g %a' /shares/1/alice.txt)" = "20000:60001 660" ]; then
+if [ "$(docker exec -u 20001:60001 "$C" stat -c '%u:%g %a' /shares/famaaaaa/alice.txt)" = "20000:60001 660" ]; then
   pass "alice's new file in Family is 20000:60001 mode 0660 (force group, create mask)"
 else
-  fail "Family file: $(docker exec -u 20001:60001 "$C" stat -c '%u:%g %a' /shares/1/alice.txt 2>&1)"
+  fail "Family file: $(docker exec -u 20001:60001 "$C" stat -c '%u:%g %a' /shares/famaaaaa/alice.txt 2>&1)"
 fi
-DST=$(docker exec -u 20001:60001 "$C" stat -c '%u:%g %a' /shares/1/albums)
+DST=$(docker exec -u 20001:60001 "$C" stat -c '%u:%g %a' /shares/famaaaaa/albums)
 if [ "${DST%% *}" = 20000:60001 ] && [ "${DST##* }" = 2770 ]; then pass "alice's new directory is 20000:60001 mode 2770"; else fail "Family directory: $DST"; fi
 O=$(smb smb-cli-in Family bob "$PW_BOB" -c "get alice.txt $WORK/bob-read.txt")
 if ! grep -q NT_STATUS <<< "$O" && cmp -s "$WORK/hello.txt" "$WORK/bob-read.txt"; then pass "bob (reader) reads alice's file"; else fail "bob read: $O"; fi
 refused "bob (reader) writing to Family" smb-cli-in Family bob "$PW_BOB" -c "put $WORK/hello.txt bob.txt"
 refused "bob (reader) making a directory in Family" smb-cli-in Family bob "$PW_BOB" -c "mkdir bobdir"
 refused "bob (reader) deleting alice's file" smb-cli-in Family bob "$PW_BOB" -c "del alice.txt"
-if docker exec -u 20001:60001 "$C" test -e /shares/1/bob.txt; then fail "bob's file landed in Family"; else pass "nothing of bob's in Family"; fi
+if docker exec -u 20001:60001 "$C" test -e /shares/famaaaaa/bob.txt; then fail "bob's file landed in Family"; else pass "nothing of bob's in Family"; fi
 O=$(smb smb-cli-in Family dave "$PW_DAVE" -c ls)
 if grep -q NT_STATUS_ACCESS_DENIED <<< "$O"; then pass "dave (in neither group) on Family: NT_STATUS_ACCESS_DENIED"; else fail "dave on Family: $O"; fi
 works "alice (reader) lists Photos" smb-cli-in Photos alice "$PW_ALICE" -c ls
@@ -511,9 +539,7 @@ works "the new password works" smb-cli-in Family alice "$PW_ALICE2" -c ls
 # ── a share-group removal ends that person's sessions (F28) ──
 long_session bob "$PW_BOB" Family
 if wait_sessions 20001 some 15; then pass "bob has an open Family session"; else fail "no open session for bob: $(cat "$WORK/long-bob.log")"; fi
-people "${PEOPLE_ALL[@]}" \
-  'value|share1_name|Family' 'value|share1_readers|' 'value|share1_writers|alice' \
-  'value|share2_name|Photos' 'value|share2_readers|alice' 'value|share2_writers|'
+people "${PEOPLE_ALL[@]}" "$(share famaaaaa 1 60001 name=Family readers= writers=alice)" "$(share phoaaaaa 2 60002 name=Photos readers=alice writers=)"
 hook membership_change > /dev/null
 if wait_sessions 20001 none 10; then pass "bob left Family's readers: his open session dropped"; else fail "bob's session still open after leaving the readers"; fi
 kill "$LONG_PID" 2> /dev/null
@@ -524,60 +550,104 @@ works "bob keeps his Home" smb-cli-in Home bob "$PW_BOB" -c ls
 # ── a writer demoted to reader: sessions end, no more writes ─
 long_session alice "$PW_ALICE2" Family
 if wait_sessions 20000 some 15; then pass "alice (writer) has an open Family session"; else fail "no open session for alice: $(cat "$WORK/long-alice.log")"; fi
-people "${PEOPLE_ALL[@]}" \
-  'value|share1_name|Family' 'value|share1_readers|alice' 'value|share1_writers|' \
-  'value|share2_name|Photos' 'value|share2_readers|alice' 'value|share2_writers|'
+people "${PEOPLE_ALL[@]}" "$(share famaaaaa 1 60001 name=Family readers=alice writers=)" "$(share phoaaaaa 2 60002 name=Photos readers=alice writers=)"
 hook membership_change > /dev/null
 if wait_sessions 20000 none 10; then pass "alice demoted to reader: her open session dropped"; else fail "alice's writer session still open after the demotion"; fi
 kill "$LONG_PID" 2> /dev/null
 refused "alice (now a reader) writing to Family in a new session" smb-cli-in Family alice "$PW_ALICE2" -c "put $WORK/hello.txt demoted.txt"
-if docker exec -u 20001:60001 "$C" test -e /shares/1/demoted.txt; then fail "a demoted writer's file landed in Family"; else pass "nothing written after the demotion"; fi
+if docker exec -u 20001:60001 "$C" test -e /shares/famaaaaa/demoted.txt; then fail "a demoted writer's file landed in Family"; else pass "nothing written after the demotion"; fi
 works "alice still reads Family" smb-cli-in Family alice "$PW_ALICE2" -c ls
 
-# ── a share name moved to another slot: sessions on the old folder end ──
+# ── a share name moved to another record: sessions on the old folder end ──
 long_session alice "$PW_ALICE2" Family
-if wait_sessions 20000 some 15; then pass "alice has an open Family session (slot 1)"; else fail "no open session for alice: $(cat "$WORK/long-alice.log")"; fi
-people "${PEOPLE_ALL[@]}" \
-  'value|share1_name|' 'value|share2_name|Family' 'value|share2_readers|alice' 'value|share2_writers|'
+if wait_sessions 20000 some 15; then pass "alice has an open Family session"; else fail "no open session for alice: $(cat "$WORK/long-alice.log")"; fi
+people "${PEOPLE_ALL[@]}" "$(share phoaaaaa 1 60002 name=Family readers=alice writers=)"
 hook settings_change > /dev/null
-if wait_sessions 20000 none 10; then pass "Family moved to slot 2: alice's session on slot 1 dropped"; else fail "alice's slot-1 session still open after the move"; fi
+if wait_sessions 20000 none 10; then pass "Family moved to another record: alice's session on the old folder dropped"; else fail "alice's session still open after the move"; fi
 kill "$LONG_PID" 2> /dev/null
 O=$(smb smb-cli-in Family alice "$PW_ALICE2" -c ls)
-if ! grep -q NT_STATUS <<< "$O" && ! grep -q alice.txt <<< "$O"; then pass "Family now opens slot 2's folder"; else fail "Family after the move: $O"; fi
+if ! grep -q NT_STATUS <<< "$O" && ! grep -q alice.txt <<< "$O"; then pass "Family now opens the other record's folder"; else fail "Family after the move: $O"; fi
 
-# ── a writer's files in a renamed slot keep the folder gid ───
-people "${PEOPLE_ALL[@]}" \
-  'value|share1_name|Household' 'value|share1_writers|alice' \
-  'value|share2_name|Photos' 'value|share2_readers|alice' 'value|share2_writers|'
+# ── a writer's files in a renamed share keep the folder gid ──
+people "${PEOPLE_ALL[@]}" "$(share famaaaaa 1 60001 name=Household writers=alice)" "$(share phoaaaaa 2 60002 name=Photos readers=alice writers=)"
 hook settings_change > /dev/null
 refused "the old share name Family" smb-cli-in Family alice "$PW_ALICE2" -c ls
 works "the renamed share Household" smb-cli-in Household alice "$PW_ALICE2" -c "put $WORK/hello.txt second.txt"
-if [ "$(docker exec -u 20000:60001 "$C" stat -c '%u:%g %a' /shares/1/second.txt)" = "20000:60001 660" ]; then pass "a writer's file is 20000:60001 0660 again"; else fail "second.txt: $(docker exec -u 20000:60001 "$C" stat -c '%u:%g %a' /shares/1/second.txt 2>&1)"; fi
+if [ "$(docker exec -u 20000:60001 "$C" stat -c '%u:%g %a' /shares/famaaaaa/second.txt)" = "20000:60001 660" ]; then pass "a writer's file is 20000:60001 0660 again"; else fail "second.txt: $(docker exec -u 20000:60001 "$C" stat -c '%u:%g %a' /shares/famaaaaa/second.txt 2>&1)"; fi
 
 # ── reserved and duplicate share names (F41) ─────────────────
-people "${PEOPLE_ALL[@]}" \
-  'value|share1_name|Homes' 'value|share1_writers|alice' \
-  'value|share2_name|Photos' 'value|share2_readers|alice' 'value|share2_writers|'
+people "${PEOPLE_ALL[@]}" "$(share famaaaaa 1 60001 name=Homes writers=alice)" "$(share phoaaaaa 2 60002 name=Photos readers=alice writers=)"
 OUT=$(hook settings_change)
 if grep -q '"code":"name_refused","severity":"info","subject":"Homes"' <<< "$OUT" && ! docker exec "$C" grep -qi '^\[homes\]' /etc/samba/smb.conf; then
   pass "share name Homes refused, reported name_refused"
 else
   fail "Homes: $OUT"
 fi
-people "${PEOPLE_ALL[@]}" \
-  'value|share1_name|photos' 'value|share1_writers|alice' \
-  'value|share2_name|Photos' 'value|share2_readers|alice' 'value|share2_writers|'
+people "${PEOPLE_ALL[@]}" "$(share famaaaaa 1 60001 name=photos writers=alice)" "$(share phoaaaaa 2 60002 name=Photos readers=alice writers=)"
 OUT=$(hook settings_change)
 if grep -q '"code":"name_refused","severity":"info","subject":"Photos"' <<< "$OUT" \
     && [ "$(docker exec "$C" grep -ci '^\[photos\]' /etc/samba/smb.conf)" = 1 ] \
-    && docker exec "$C" grep -qx '   path = /shares/1' /etc/samba/smb.conf && ! docker exec "$C" grep -qx '   path = /shares/2' /etc/samba/smb.conf; then
-  pass "duplicate name Photos (slot 2) refused; slot 1's photos served once"
+    && docker exec "$C" grep -qx '   path = /shares/famaaaaa' /etc/samba/smb.conf && ! docker exec "$C" grep -qx '   path = /shares/phoaaaaa' /etc/samba/smb.conf; then
+  pass "duplicate name Photos (the second record) refused; the first record's photos served once"
 else
   fail "duplicate: $OUT"
 fi
-people "${PEOPLE_ALL[@]}" \
-  'value|share1_name|Family' 'value|share1_readers|bob' 'value|share1_writers|alice' \
-  'value|share2_name|Photos' 'value|share2_readers|alice' 'value|share2_writers|'
+people "${PEOPLE_ALL[@]}" "$(share famaaaaa 1 60001 name=Family readers=bob writers=alice)" "$(share phoaaaaa 2 60002 name=Photos readers=alice writers=)"
+hook settings_change > /dev/null
+
+# ── records: ten more shares, read-only, Time Machine, IP filter, removal ──
+RECS=("$(share famaaaaa 1 60001 name=Family readers=bob writers=alice)" "$(share phoaaaaa 2 60002 name=Photos readers=alice writers=)"
+  "$(share arcaaaaa 3 60003 name=Archive read_only=true readers=bob writers=alice)"
+  "$(share tmbaaaaa 4 60004 name=Backups time_machine=true time_machine_limit=10240 writers=alice,bob)"
+  "$(share lanaaaaa 5 60005 name=Inside allow_from=$NET.48/29 readers=alice)"
+  "$(share lanbaaaa 6 60005 name=Elsewhere allow_from=$NET.56/29 readers=alice)")
+n=7
+for i in $MANY_IDS; do RECS+=("$(share "$i" "$n" 60006 "name=More $n" readers=alice)"); n=$((n + 1)); done
+people "${PEOPLE_ALL[@]}" "${RECS[@]}"
+OUT=$(hook settings_change); RC=$?
+if [ "$RC" = 0 ]; then pass "sixteen shares applied"; else fail "sixteen shares: rc $RC: $OUT"; fi
+NSHARES=$(docker exec "$C" grep -c '^\[More ' /etc/samba/smb.conf)
+if [ "$NSHARES" = 10 ]; then pass "ten more shares rendered (more than the old eight slots)"; else fail "More shares: $NSHARES"; fi
+works "alice opens the tenth extra share" smb-cli-in "More 16" alice "$PW_ALICE2" -c ls
+# Read-only: mounted ro, nobody writes (alice is a writer there), bob and alice read.
+TP=$(docker exec "$C" testparm -s -v 2> /dev/null)
+if ! grep -q 'write list' <<< "$(section_of Archive)" && grep -qxF $'\tvalid users = alice bob' <<< "$(section_of Archive)"; then
+  pass "Archive: read-only, writers read, no write list"
+else
+  fail "Archive: $(section_of Archive)"
+fi
+refused "alice (a writer) writing to the read-only Archive" smb-cli-in Archive alice "$PW_ALICE2" -c "put $WORK/hello.txt ro.txt"
+if docker exec -u 20000:60003 "$C" sh -c 'echo x > /shares/arcaaaaa/direct.txt' 2> /dev/null; then fail "the read-only mount took a write"; else pass "the Archive mount refuses a write at the filesystem (read-only bind)"; fi
+O=$(smb smb-cli-in Archive bob "$PW_BOB" -c "get old.txt $WORK/old.txt")
+if ! grep -q NT_STATUS <<< "$O" && grep -qx kept "$WORK/old.txt"; then pass "bob reads the read-only Archive"; else fail "Archive read: $O"; fi
+# Time Machine: each person backs up into their own folder.
+S_TM=$(section_of Backups)
+if grep -qxF $'\tpath = /shares/tmbaaaaa/%u' <<< "$S_TM" && grep -qxF $'\tfruit:time machine = yes' <<< "$S_TM" \
+    && grep -qxF $'\tfruit:time machine max size = 10240M' <<< "$S_TM"; then
+  pass "Backups: a Time Machine share with per-person paths and its limit"
+else
+  fail "Backups: $S_TM"
+fi
+works "alice backs up to Backups" smb-cli-in Backups alice "$PW_ALICE2" -c "put $WORK/hello.txt alice-backup.txt"
+works "bob backs up to Backups" smb-cli-in Backups bob "$PW_BOB" -c "put $WORK/hello.txt bob-backup.txt"
+O=$(smb smb-cli-in Backups bob "$PW_BOB" -c ls)
+if ! grep -q alice-backup.txt <<< "$O"; then pass "bob doesn't see alice's backup"; else fail "bob sees alice's backup: $O"; fi
+refused "bob reading alice's backup folder" smb-cli-in Backups bob "$PW_BOB" -c "get ../alice/alice-backup.txt $WORK/stolen2.txt"
+if [ "$(sudo stat -c '%u %a' "$BACKUPS/alice")" = "20000 700" ] && [ "$(sudo stat -c '%u %a' "$BACKUPS/bob")" = "20001 700" ]; then
+  pass "each person's Time Machine folder is theirs, mode 0700"
+else
+  fail "Time Machine folders: $(sudo stat -c '%n %u:%g %a' "$BACKUPS"/* 2>&1)"
+fi
+# IP filter: the client's address is inside one share's list, not the other's.
+works "Inside (allow_from includes the client) serves it" smb-cli-in Inside alice "$PW_ALICE2" -c ls
+refused "Elsewhere (allow_from excludes the client)" smb-cli-in Elsewhere alice "$PW_ALICE2" -c ls
+if grep -qxF $'\thosts allow = '"$NET.56/29" <<< "$(section_of Elsewhere)"; then pass "Elsewhere: share-level hosts allow"; else fail "Elsewhere: $(section_of Elsewhere)"; fi
+# Remove a share: it stops being served, its files stay.
+people "${PEOPLE_ALL[@]}" "${RECS[@]:0:3}" "${RECS[@]:4}"
+hook settings_change > /dev/null
+refused "the removed share Backups" smb-cli-in Backups alice "$PW_ALICE2" -c ls
+if sudo test -f "$BACKUPS/alice/alice-backup.txt"; then pass "removing a share deletes no file"; else fail "the removed share's files are gone"; fi
+people "${PEOPLE_ALL[@]}" "$(share famaaaaa 1 60001 name=Family readers=bob writers=alice)" "$(share phoaaaaa 2 60002 name=Photos readers=alice writers=)"
 hook settings_change > /dev/null
 
 # ── revocation: removed hash -> account and sessions gone within 8 s ──
@@ -602,7 +672,7 @@ if grep -qxF $'\tvalid users = bob' <<< "$(section_of Family)" && ! grep -q 'wri
 else
   fail "after revocation: $(docker exec "$C" grep -A4 '^\[' /etc/samba/smb.conf)"
 fi
-if docker exec "$C" test -d /homes/alice && docker exec -u 20001:60001 "$C" test -e /shares/1/alice.txt; then
+if docker exec "$C" test -d /homes/alice && docker exec -u 20001:60001 "$C" test -e /shares/famaaaaa/alice.txt; then
   pass "alice's home and her files in Family stay on disk"
 else
   fail "alice's data was removed"

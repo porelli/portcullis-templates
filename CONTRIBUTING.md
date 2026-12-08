@@ -548,7 +548,7 @@ refuses more, never less.
 
 ### File sharing templates
 
-The file-sharing templates (`samba`, `timemachine`) serve people over SMB
+The file-sharing template (`samba`) serves people over SMB
 with a per-person **file-share password** each person creates on My apps
 ([integration contracts §13.2, §13.16 and §13.17](https://porelli.github.io/portcullis-docs/guides/integration-contracts/#1316-per-person-credentials-and-ids-new-file-sharing)).
 The Hub knows nothing about Samba: the username rule, the share names and
@@ -588,10 +588,10 @@ the converge script are the template's.
   refused fields as `person_secret` but `self_visible`. `folder.runs_as`
   takes it as `uid_from` / `gid_from` (`gid_from` needs `uid_from` and
   `joins_group: template`; `uid_from` is refused next to a compose `user:`).
-- **Data files** may be `format: tsv` (no `table` or `secret` options in
-  them). Share slots use the generic `requires_any` and
-  `render: {expand_members: true}` (file deliveries of instance `group` /
-  `groups` options).
+- **Data files** may be `format: tsv` (no `secret` options or secret
+  record fields in them). Samba's shares are a `records` option (contracts
+  §13.19): `record.requires_any` and `render: {expand_members: true}` on
+  its group fields.
 - **Reserved variables.** `${PORTCULLIS_LOCAL_NETWORKS}` only in exactly
   that form (no default or alternate); `${PORTCULLIS_FOLDER_GID_<KEY>}` only
   as a whole `environment:` value of the service whose path option `<KEY>`
@@ -601,21 +601,21 @@ the converge script are the template's.
   `host`, `container:*` or `service:*` (`ipc: shareable` / `none` are fine),
   none takes the mounting service's volumes, and every port is
   `lan_only: true`.
-- **One converge script.** `bin/portcullis-sync` is byte-identical in both
-  templates and shipped by no other (`check_sync_copies`). It renders the
+- **One converge script.** `bin/portcullis-sync` is shipped by samba and
+  no other template (`check_sync_copies`). It renders the
   whole `smb.conf`, the passdb and the Unix accounts from the people file
   and the hash files, verifies `testparm -s -v` against the hardened table
   (exit 4), refuses an empty Local networks (exit 3) and prints one
   `PORTCULLIS-REPORT` line; its unit tests (`bash
   tests/sync/test_portcullis_sync.sh`, stubbed Samba and account tools, no
   root or Docker) run in lint, and each template's `tests/apps/<id>.sh`
-  talks SMB to the real image. The script stops smbd through the
-  template's supervisor: runit (`/run/portcullis-sv`, Samba) or s6
-  (`/run/portcullis-s6`, Time Machine).
-- **Samba's share slots** are 8 fixed slots (`share<n>_folder`, `_name`,
-  `_readers`, `_writers`), not table rows; each folder option's gid reaches
-  the script as `${PORTCULLIS_FOLDER_GID_SHARE<n>_FOLDER}` in compose
-  `environment:`.
+  talks SMB to the real image. The script stops smbd through runit
+  (`/run/portcullis-sv`).
+- **Samba's shares** are one `records` option (`shares`, at most 64): the
+  Hub mounts each record's shared folder at `/shares/<record id>` and the
+  people file carries its `record shares <id> …` lines (the folder gid as
+  `@folder.gid`). Time Machine is a per-share switch (each person's own
+  `0700` subfolder); there is no separate Time Machine template.
 
 `tests/validate.py` mirrors the Hub's rules with its messages (Hub
 `internal/templates/filesharing.go`, `reservedvars.go`); `TestFileSharing`

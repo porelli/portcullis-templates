@@ -320,14 +320,14 @@
   "want": "folder.read_only_from is for record fields only"
  },
  {
-  "name": "gid_env per record",
+  "name": "gid_env per record ok",
   "settings": "settings:\n  options:\n    - {key: pgid, label: G, type: int, default: 1000, delivery: [{env: PGID}]}\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: folder, label: Folder, type: path, required: true, target: {service: demo, mount: '/shares/{id}'}, folder: {access: write, runs_as: {uid: 1000, gid_env: PGID}, joins_group: gid_env}}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
   "service": "    tmpfs:\n      - /shares:size=64k\n",
   "env": [
    "PGID"
   ],
-  "key": "shares",
-  "want": "can't be per record"
+  "key": "",
+  "want": ""
  },
  {
   "name": "must_own per record",
@@ -391,7 +391,7 @@
   "service": "",
   "env": [],
   "key": "shares",
-  "want": "record.title name must name a string field"
+  "want": "record.title name must name a string or device field"
  },
  {
   "name": "unique ok",
@@ -448,6 +448,22 @@
   "env": [],
   "key": "shares",
   "want": "render.expand_members is for group and groups fields"
+ },
+ {
+  "name": "expand_members ok",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: readers, label: R, type: groups, render: {expand_members: true}}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "",
+  "want": ""
+ },
+ {
+  "name": "expand_members on a hook",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{hook: sync}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: readers, label: R, type: groups, render: {expand_members: true}}]}}\nhooks:\n  - {name: sync, service: demo, command: [/bin/true], when: [start, settings_change]}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "needs the records' file delivery"
  },
  {
   "name": "render on an option",
