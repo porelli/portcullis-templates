@@ -8294,12 +8294,16 @@ POSTGRES_REPOS = {"postgres", "library/postgres", "docker.io/library/postgres"}
 PG_DATA_FLAT = "/var/lib/postgresql/data"
 PG_DATA_VERSIONED = "/var/lib/postgresql"
 MYSQL_DATA_PATH = "/var/lib/mysql"
+MONGO_DATA_PATH = "/data/db"
+ES_DATA_PATH = "/usr/share/elasticsearch/data"
 MAX_DATABASES = 8
 MAX_HOPS = 6
-DB_ENGINES = ("postgres", "mariadb", "mysql")
-DB_ENGINE_NAMES = {"postgres": "PostgreSQL", "mariadb": "MariaDB", "mysql": "MySQL"}
-DB_ENGINE_METHODS = {"postgres": "pg_upgrade", "mariadb": "server_upgrade", "mysql": "server_upgrade"}
-DB_SERIES_ENGINES = {"mariadb", "mysql"}
+DB_ENGINES = ("postgres", "mariadb", "mysql", "mongo", "elasticsearch")
+DB_ENGINE_NAMES = {"postgres": "PostgreSQL", "mariadb": "MariaDB", "mysql": "MySQL", "mongo": "MongoDB", "elasticsearch": "Elasticsearch"}
+DB_ENGINE_METHODS = {"postgres": "pg_upgrade", "mariadb": "server_upgrade", "mysql": "server_upgrade", "mongo": "fcv_stepwise",
+                     "elasticsearch": "rebuild"}
+DB_SERIES_ENGINES = {"mariadb", "mysql", "mongo"}
+_ES_TAG_RE = re.compile(r"^([0-9]{1,2})\.[0-9]+\.[0-9]+(-.*)?$")
 _PG_TAG_RE = re.compile(r"^([0-9]{1,2})(\.[0-9]+)?(-.*)?$")
 _SERIES_TAG_RE = re.compile(r"^([0-9]{1,3})\.([0-9]{1,3})(\.[0-9]+)*(-.*)?$")
 _MAJOR_TEXT_RE = re.compile(r"^([0-9]{1,3})(?:\.([0-9]{1,3}))?$")
@@ -8363,6 +8367,7 @@ ENGINE_SERIES: Dict[str, List[Tuple[Major, bool]]] = {
                 _short("13.0"), _short("13.1"), _short("13.2")],
     "mysql": [_lts("8.0"), _lts("8.4"), _short("9.0"), _short("9.1"), _short("9.2"), _short("9.3"), _short("9.4"),
               _short("9.5"), _short("9.6"), _lts("9.7")],
+    "mongo": [_lts("5.0"), _lts("6.0"), _lts("7.0"), _lts("8.0"), _lts("9.0")],
 }
 
 
@@ -8381,7 +8386,12 @@ def _image_tag(ref: str) -> str:
 
 
 def engine_image(engine: str, ref: Any) -> bool:
-    return isinstance(ref, str) and engine in DB_ENGINES and _image_repo(ref) in {engine, "library/" + engine, "docker.io/library/" + engine}
+    if not isinstance(ref, str) or engine not in DB_ENGINES:
+        return False
+    repos = {engine, "library/" + engine, "docker.io/library/" + engine}
+    if engine == "elasticsearch":
+        repos.add("docker.elastic.co/elasticsearch/elasticsearch")
+    return _image_repo(ref) in repos
 
 
 def image_engine(ref: Any) -> str:
@@ -8392,6 +8402,9 @@ def image_major(engine: str, ref: Any) -> Major:
     if not isinstance(ref, str) or engine not in DB_ENGINES:
         return ZERO_MAJOR
     tag = _image_tag(ref)
+    if engine == "elasticsearch":
+        m = _ES_TAG_RE.match(tag)
+        return Major(int(m.group(1))) if m else ZERO_MAJOR
     if engine in DB_SERIES_ENGINES:
         m = _SERIES_TAG_RE.match(tag)
         return Major(int(m.group(1)), int(m.group(2)), True) if m else ZERO_MAJOR
@@ -8416,13 +8429,12 @@ def pg_data_for(m: int) -> str:
 
 
 def engine_data_paths(engine: str) -> Tuple[str, ...]:
-    if engine == "postgres":
-        return (PG_DATA_FLAT, PG_DATA_VERSIONED)
-    return (MYSQL_DATA_PATH,) if engine in DB_SERIES_ENGINES else ()
+    return {"postgres": (PG_DATA_FLAT, PG_DATA_VERSIONED), "mariadb": (MYSQL_DATA_PATH,), "mysql": (MYSQL_DATA_PATH,),
+            "mongo": (MONGO_DATA_PATH,), "elasticsearch": (ES_DATA_PATH,)}.get(engine, ())
 
 
 def engine_data_path(engine: str, m: Major) -> str:
-    return pg_layout_path(m[0]) if engine == "postgres" else MYSQL_DATA_PATH
+    return pg_layout_path(m[0]) if engine == "postgres" else (engine_data_paths(engine) or ("",))[0]
 
 
 def _series_index(engine: str, m: Major) -> int:
@@ -8438,6 +8450,8 @@ def hop_allowed(engine: str, a: Major, b: Major) -> bool:
     """templates.HopAllowed (design §2.6, P2-R3)."""
     if engine == "postgres":
         return not a[2] and not b[2] and b[0] in DATABASE_PAIRS["postgres"].get(a[0], [])
+    if engine == "elasticsearch":
+        return not a[2] and not b[2] and 5 <= a[0] < b[0]
     ia, ib = _series_index(engine, a), _series_index(engine, b)
     if ia < 0 or ib <= ia:
         return False
@@ -8448,6 +8462,8 @@ def hop_allowed(engine: str, a: Major, b: Major) -> bool:
         if ss[ia][1]:
             return ss[ib][1] and ib == _next_lts(engine, ia)
         return ib == ia + 1 or ib == _next_lts(engine, ia)
+    if engine == "mongo":
+        return ib == ia + 1
     return False
 
 
@@ -8456,7 +8472,7 @@ def engine_path(engine: str, a: Major, b: Major, via: Any = None) -> Optional[Li
     targets, b last), every intermediate accepted by via (None: any)."""
     if hop_allowed(engine, a, b):
         return [b]
-    if engine == "postgres":
+    if engine in ("postgres", "elasticsearch"):
         return None
     queue: List[Tuple[Major, List[Major]]] = [(a, [])]
     seen = {a}
@@ -8482,6 +8498,10 @@ def _hop_rules_text(engine: str) -> str:
         return "supported: " + _pairs_text(engine)
     if engine == "mariadb":
         return "MariaDB upgrades to the next release series, or from an LTS to the next LTS"
+    if engine == "mongo":
+        return "MongoDB upgrades one major at a time"
+    if engine == "elasticsearch":
+        return "Elasticsearch's index is rebuilt from any older major"
     return "MySQL upgrades from an LTS to the next LTS, or from an innovation release to the next one or the next LTS"
 
 
@@ -8583,6 +8603,8 @@ def database_errors(manifest: Dict[str, Any], compose: Dict[str, Any], complete:
         vol, data_path = d.get("volume") or "", d.get("data_path") or ""
         if not vol or vol not in volumes:
             return [f"{at}: volume {_gq(vol)} is not one of the template's named volumes"]
+        if method == "rebuild" and vol not in (manifest.get("derived_volumes") or []):
+            return [f"{at}: method rebuild needs volume {_gq(vol)} in derived_volumes (its data is emptied and rebuilt by the app, never migrated)"]
         if not any(s == vol and _clean(t) == data_path for s, t in _mounts(svc.get("volumes"))):
             return [f"{at}: the service doesn't mount volume {_gq(vol)} at data_path {_gq(data_path)}"]
         want = engine_data_path(engine, major)

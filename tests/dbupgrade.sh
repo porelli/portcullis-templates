@@ -56,6 +56,18 @@ if [ "${#MOVED[@]}" -eq 0 ]; then
   info "no database major moves in $APP: nothing to test"
   exit 0
 fi
+# MongoDB and Elasticsearch moves aren't covered here yet (the Hub's own
+# real-Docker tests cover their engines): fail closed until they are.
+for m in "${MOVED[@]}"; do
+  read -r svc _ from to e _ <<<"$m"
+  case "$e" in
+  postgres | mariadb | mysql) ;;
+  *)
+    fail "$svc: $e $from → $to — this test doesn't cover $e yet: extend tests/dbupgrade.sh (the Hub's mongo.sh / the rebuild) before accepting the move"
+    exit 1
+    ;;
+  esac
+done
 
 # The Hub's helper pins (the same-named branch, else main).
 REF="${HUB_REF:-}"

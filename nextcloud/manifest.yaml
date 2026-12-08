@@ -391,3 +391,13 @@ databases:
     volume: nextcloud-mariadb-data
     data_path: /var/lib/mysql
     database_only_backup: true
+  # The full-text search index (a derived volume): a major upgrade empties
+  # it and the indexer rebuilds it (method rebuild); accept a major only
+  # once fulltextsearch_elasticsearch supports it.
+  - service: nextcloud-search
+    engine: elasticsearch
+    major: 9
+    volume: nextcloud-search-data
+    data_path: /usr/share/elasticsearch/data
+    method: rebuild
+    clients: [nextcloud-search-init]
