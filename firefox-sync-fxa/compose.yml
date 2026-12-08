@@ -18,7 +18,7 @@ services:
   # volume (lost on a recreate anyway): no RDB/AOF, /data a tmpfs over the
   # image's VOLUME.
   fxa-redis:
-    image: redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
+    image: redis:8.12.1-alpine@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434
     user: "999:1000"
     read_only: true
     tmpfs:
@@ -231,7 +231,7 @@ services:
   # provider wired, mail off, or an incomplete external server) it exits 1
   # and the auth server doesn't start: it can't send a sign-up code.
   fxa-mail-check:
-    image: redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
+    image: redis:8.12.1-alpine@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434
     user: "10001:10001"
     read_only: true
     network_mode: none
