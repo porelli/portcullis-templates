@@ -269,7 +269,8 @@ services:
 
   # The database servers of the setup choice "database" (manifest): each
   # runs only under its compose profile; SQLite needs none. Default network
-  # only. Never bump their major versions (dump and restore instead).
+  # only. Their majors move through the Hub's database upgrade (manifest
+  # databases:), never in place.
   nextcloud-mariadb:
     image: mariadb:11.8.10@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24
     profiles: [db-mysql]

@@ -5,8 +5,9 @@ upgrades instances' data.
 
     python tests/db_major_guard.py <base-ref>
 
-For every PostgreSQL server (an official postgres image with a data
-volume) whose image major differs between <base-ref> and the working
+For every database server (an official postgres, mariadb or mysql image
+with a data volume) whose image major (MariaDB and MySQL: release series)
+differs between <base-ref> and the working
 tree, the template's databases: entry must name the new major, and the old
 major should be in upgrade_from (without it the new version refuses old
 data: the Hub then keeps the previous version for instances that have it
@@ -36,43 +37,54 @@ def _show(ref: str, path: str) -> Optional[str]:
         return None
 
 
-def servers(compose_text: Optional[str]) -> Dict[str, Tuple[int, str]]:
-    """service → (major, image) of every PostgreSQL server with a data volume."""
+def servers(compose_text: Optional[str]) -> Dict[str, Tuple[Any, str]]:
+    """service → (major, image) of every database server with a data volume."""
     if not compose_text:
         return {}
     try:
         doc = v.yaml.safe_load(compose_text) or {}
     except v.yaml.YAMLError:
         return {}
-    out: Dict[str, Tuple[int, str]] = {}
+    out: Dict[str, Tuple[Any, str]] = {}
     for n, s in (doc.get("services") or {}).items():
-        if not isinstance(s, dict) or not v.postgres_image(s.get("image")):
+        e = v.image_engine(s.get("image")) if isinstance(s, dict) else ""
+        if not e:
             continue
-        if any(v._named_volume(src) and v._clean(t) in (v.PG_DATA_FLAT, v.PG_DATA_VERSIONED) for src, t in v._mounts(s.get("volumes"))):
-            out[n] = (v.postgres_major(s.get("image")), s.get("image"))
+        if any(v._named_volume(src) and v._clean(t) in v.engine_data_paths(e) for src, t in v._mounts(s.get("volumes"))):
+            out[n] = (v.image_major(e, s.get("image")), s.get("image"))
     return out
 
 
-def judge(app: str, base: Dict[str, Tuple[int, str]], head: Dict[str, Tuple[int, str]], manifest: Dict[str, Any]) -> Tuple[List[str], List[str], bool]:
+def _major(x: Any) -> Any:
+    """A major as validate.Major (an int or a series string read too)."""
+    if isinstance(x, v.Major):
+        return x
+    return v.parse_major(x)
+
+
+def judge(app: str, base: Dict[str, Tuple[Any, str]], head: Dict[str, Tuple[Any, str]], manifest: Dict[str, Any]) -> Tuple[List[str], List[str], bool]:
     """(errors, warnings, needs the upgrade test) for one template."""
     errors: List[str] = []
     warnings: List[str] = []
     moved = False
-    for svc, (major, _img) in sorted(head.items()):
-        if svc not in base or base[svc][0] == major:
+    for svc, (major_raw, img) in sorted(head.items()):
+        major = _major(major_raw)
+        if svc not in base or _major(base[svc][0]) == major:
             continue
-        old = base[svc][0]
+        old = _major(base[svc][0])
+        name = v.DB_ENGINE_NAMES.get(v.image_engine(img), "the database")
         moved = True
         entry = next((d for d in manifest.get("databases") or [] if isinstance(d, dict) and d.get("service") == svc), None)
         if entry is None:
-            errors.append(f"{app}: {svc} moves PostgreSQL {old} → {major} but has no databases: entry")
+            errors.append(f"{app}: {svc} moves {name} {old} → {major} but has no databases: entry")
             continue
-        if entry.get("major") != major:
-            errors.append(f"{app}: {svc} moves PostgreSQL {old} → {major}: set its databases: major to {major}")
+        want = f'"{major}"' if major[2] else str(major)
+        if _major(entry.get("major")) != major:
+            errors.append(f"{app}: {svc} moves {name} {old} → {major}: set its databases: major to {want}")
         if old > major:
-            errors.append(f"{app}: {svc} moves PostgreSQL {old} → {major}: a major is never lowered")
-        elif old not in (entry.get("upgrade_from") or []):
-            warnings.append(f"{app}: {svc} moves PostgreSQL {old} → {major} without {old} in upgrade_from: instances on {old} keep the previous template version (the Hub can't upgrade them with this one)")
+            errors.append(f"{app}: {svc} moves {name} {old} → {major}: a major is never lowered")
+        elif old not in [_major(x) for x in (entry.get("upgrade_from") or [])]:
+            warnings.append(f"{app}: {svc} moves {name} {old} → {major} without {old} in upgrade_from: instances on {old} keep the previous template version (the Hub can't upgrade them with this one)")
     return errors, warnings, moved
 
 

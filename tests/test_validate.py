@@ -392,7 +392,14 @@ class TestV2Refuses(Case):
         e, _, _ = g.judge("a", {"db": (18, "x")}, {"db": (17, "y")}, {"databases": [{"service": "db", "major": 17}]})
         self.assertTrue(any("never lowered" in x for x in e), e)
         self.assertEqual(g.judge("a", base, base, {}), ([], [], False))
-        self.assertEqual(g.servers("services:\n  db:\n    image: postgres:16.1\n    volumes: [d:/var/lib/postgresql/data]\n  t:\n    image: postgres:16.1\nvolumes: {d: {}}\n"), {"db": (16, "postgres:16.1")})
+        self.assertEqual(g.servers("services:\n  db:\n    image: postgres:16.1\n    volumes: [d:/var/lib/postgresql/data]\n  t:\n    image: postgres:16.1\nvolumes: {d: {}}\n"), {"db": (v.Major(16), "postgres:16.1")})
+        # MariaDB and MySQL: the release series is the major.
+        self.assertEqual(g.servers("services:\n  db:\n    image: mariadb:11.8.10\n    volumes: [d:/var/lib/mysql]\nvolumes: {d: {}}\n"), {"db": (v.Major(11, 8, True), "mariadb:11.8.10")})
+        mb, mh = {"db": (v.Major(8, 4, True), "mysql:8.4.13")}, {"db": (v.Major(9, 7, True), "mysql:9.7.4")}
+        self.assertEqual(g.judge("a", mb, mh, {"databases": [{"service": "db", "major": "9.7", "upgrade_from": ["8.4"]}]}), ([], [], True))
+        e, w, _ = g.judge("a", mb, mh, {"databases": [{"service": "db", "major": "8.4"}]})
+        self.assertTrue(e and 'moves MySQL 8.4 → 9.7: set its databases: major to "9.7"' in e[0] and w, (e, w))
+        self.assertEqual(g.judge("a", {"db": (v.Major(12, 0, True), "mariadb:12.0.2")}, {"db": (v.Major(12, 1, True), "mariadb:12.1.1")}, {"databases": [{"service": "db", "major": "12.1", "upgrade_from": ["12.0"]}]})[2], True)
 
     def test_dbupgrade_vectors(self) -> None:
         """The shared vectors (tests/dbupgrade_vectors.json = Hub
@@ -414,6 +421,33 @@ class TestV2Refuses(Case):
                 if vec["error"].startswith("service "):
                     # The Hub's load doesn't refuse these (the lint does).
                     self.assertEqual(v.database_errors(vec["manifest"], compose, complete=False), [])
+
+    def test_dbupgrade_vector_hops(self) -> None:
+        """The shared vectors' series are ENGINE_SERIES, their hops
+        hop_allowed's answers (the Hub's TestDatabasesVectorHops)."""
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dbupgrade_vectors.json")
+        with open(path, encoding="utf-8") as f:
+            doc = json.load(f)
+        self.assertEqual({e: [[str(m), lts] for m, lts in ss] for e, ss in v.ENGINE_SERIES.items()}, doc["series"])
+        self.assertGreaterEqual(len(doc["hops"]), 20)
+        for h in doc["hops"]:
+            with self.subTest(f"{h['engine']} {h['from']} -> {h['to']}"):
+                self.assertEqual(v.hop_allowed(h["engine"], v.parse_major(h["from"]), v.parse_major(h["to"])), h["allowed"])
+
+    def test_dbupgrade_majors(self) -> None:
+        """Majors: numbers for PostgreSQL, quoted series for the others; an
+        unquoted float is refused (the Hub's load error); series order by
+        both numbers."""
+        self.assertEqual(v.parse_major("11.10"), v.Major(11, 10, True))
+        self.assertIsNone(v.parse_major(11.8))
+        self.assertIsNone(v.parse_major(True))
+        self.assertTrue(v.parse_major("11.8") < v.parse_major("11.10") < v.parse_major("12.0"))
+        self.assertEqual(v.image_major("mysql", "mysql:8.4.13.1@sha256:" + "a" * 64), v.Major(8, 4, True))
+        self.assertEqual(v.engine_path("mariadb", v.parse_major("11.4"), v.parse_major("12.3"), lambda c: c == v.parse_major("11.8")), [v.parse_major("11.8"), v.parse_major("12.3")])
+        compose = {"services": {"db": {"image": "mariadb:11.8.10", "volumes": ["d:/var/lib/mysql"]}}, "volumes": {"d": {}}}
+        errs = v.database_errors({"databases": [{"service": "db", "engine": "mariadb", "major": 11.8, "volume": "d", "data_path": "/var/lib/mysql"}]}, compose)
+        self.assertEqual(len(errs), 1)
+        self.assertIn("quoted", errs[0])
 
     def test_own_host_url_must_use_the_variable(self) -> None:
         errors, _ = self.run_template(url=V1_URL)

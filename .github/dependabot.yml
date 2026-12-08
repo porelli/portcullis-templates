@@ -6,8 +6,9 @@
 #   - database majors: PostgreSQL majors arrive as PRs (major-update, merged by
 #     hand) that the db-major-guard lint and the template's database upgrade
 #     test check (contract §13.19: bump databases: major, add the old one to
-#     upgrade_from); mysql, mariadb, redis and mongo majors stay ignored until
-#     their upgrade plans ship;
+#     upgrade_from); mysql and mariadb majors too (database upgrades, plan
+#     2: a new release series is a major); redis and mongo majors stay
+#     ignored until their upgrade plans ship;
 #   - GitLab and Nextcloud majors must follow the upstream upgrade path, so
 #     only minor/patch updates are proposed;
 #   - Elasticsearch (Nextcloud's full-text search) majors move by hand;
@@ -119,14 +120,11 @@ updates:
           # dependabot-automerge.yml): alone, so they never hold the group.
           - "adguard/adguardhome"
     ignore:
-      # postgres majors are no longer ignored (database upgrades, plan 1).
-      - dependency-name: "mysql"
-        update-types: ["version-update:semver-major"]
+      # postgres (plan 1), mysql and mariadb (plan 2) majors are no longer
+      # ignored (database upgrades).
       - dependency-name: "redis"
         update-types: ["version-update:semver-major"]
       - dependency-name: "mongo"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "mariadb"
         update-types: ["version-update:semver-major"]
       # LiteLLM 1.109+ refuses new SSO accounts past five users on free
       # installs, which breaks the multi-user model (user ruling 2026-12-05:

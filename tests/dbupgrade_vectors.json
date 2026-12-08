@@ -9,6 +9,286 @@
    ]
   }
  },
+ "series": {
+  "mariadb": [
+   [
+    "10.6",
+    true
+   ],
+   [
+    "10.7",
+    false
+   ],
+   [
+    "10.8",
+    false
+   ],
+   [
+    "10.9",
+    false
+   ],
+   [
+    "10.10",
+    false
+   ],
+   [
+    "10.11",
+    true
+   ],
+   [
+    "11.0",
+    false
+   ],
+   [
+    "11.1",
+    false
+   ],
+   [
+    "11.2",
+    false
+   ],
+   [
+    "11.3",
+    false
+   ],
+   [
+    "11.4",
+    true
+   ],
+   [
+    "11.5",
+    false
+   ],
+   [
+    "11.6",
+    false
+   ],
+   [
+    "11.7",
+    false
+   ],
+   [
+    "11.8",
+    true
+   ],
+   [
+    "12.0",
+    false
+   ],
+   [
+    "12.1",
+    false
+   ],
+   [
+    "12.2",
+    false
+   ],
+   [
+    "12.3",
+    true
+   ],
+   [
+    "13.0",
+    false
+   ],
+   [
+    "13.1",
+    false
+   ],
+   [
+    "13.2",
+    false
+   ]
+  ],
+  "mysql": [
+   [
+    "8.0",
+    true
+   ],
+   [
+    "8.4",
+    true
+   ],
+   [
+    "9.0",
+    false
+   ],
+   [
+    "9.1",
+    false
+   ],
+   [
+    "9.2",
+    false
+   ],
+   [
+    "9.3",
+    false
+   ],
+   [
+    "9.4",
+    false
+   ],
+   [
+    "9.5",
+    false
+   ],
+   [
+    "9.6",
+    false
+   ],
+   [
+    "9.7",
+    true
+   ]
+  ]
+ },
+ "hops": [
+  {
+   "engine": "postgres",
+   "from": "16",
+   "to": "18",
+   "allowed": true
+  },
+  {
+   "engine": "postgres",
+   "from": "17",
+   "to": "18",
+   "allowed": true
+  },
+  {
+   "engine": "postgres",
+   "from": "16",
+   "to": "17",
+   "allowed": false
+  },
+  {
+   "engine": "postgres",
+   "from": "15",
+   "to": "18",
+   "allowed": false
+  },
+  {
+   "engine": "mariadb",
+   "from": "11.8",
+   "to": "12.3",
+   "allowed": true
+  },
+  {
+   "engine": "mariadb",
+   "from": "11.8",
+   "to": "12.0",
+   "allowed": true
+  },
+  {
+   "engine": "mariadb",
+   "from": "11.8",
+   "to": "13.1",
+   "allowed": false
+  },
+  {
+   "engine": "mariadb",
+   "from": "11.4",
+   "to": "11.8",
+   "allowed": true
+  },
+  {
+   "engine": "mariadb",
+   "from": "11.4",
+   "to": "11.5",
+   "allowed": true
+  },
+  {
+   "engine": "mariadb",
+   "from": "11.5",
+   "to": "11.8",
+   "allowed": false
+  },
+  {
+   "engine": "mariadb",
+   "from": "12.3",
+   "to": "13.0",
+   "allowed": true
+  },
+  {
+   "engine": "mariadb",
+   "from": "10.11",
+   "to": "11.8",
+   "allowed": false
+  },
+  {
+   "engine": "mariadb",
+   "from": "13.2",
+   "to": "12.3",
+   "allowed": false
+  },
+  {
+   "engine": "mariadb",
+   "from": "12.3",
+   "to": "12.3",
+   "allowed": false
+  },
+  {
+   "engine": "mariadb",
+   "from": "11.9",
+   "to": "12.0",
+   "allowed": false
+  },
+  {
+   "engine": "mysql",
+   "from": "8.4",
+   "to": "9.7",
+   "allowed": true
+  },
+  {
+   "engine": "mysql",
+   "from": "8.0",
+   "to": "8.4",
+   "allowed": true
+  },
+  {
+   "engine": "mysql",
+   "from": "8.0",
+   "to": "9.7",
+   "allowed": false
+  },
+  {
+   "engine": "mysql",
+   "from": "8.4",
+   "to": "9.0",
+   "allowed": false
+  },
+  {
+   "engine": "mysql",
+   "from": "9.5",
+   "to": "9.6",
+   "allowed": true
+  },
+  {
+   "engine": "mysql",
+   "from": "9.5",
+   "to": "9.7",
+   "allowed": true
+  },
+  {
+   "engine": "mysql",
+   "from": "9.6",
+   "to": "9.7",
+   "allowed": true
+  },
+  {
+   "engine": "mysql",
+   "from": "9.0",
+   "to": "9.2",
+   "allowed": false
+  },
+  {
+   "engine": "mysql",
+   "from": "9.7",
+   "to": "8.4",
+   "allowed": false
+  }
+ ],
  "cases": [
   {
    "name": "pg18 versioned ok",
@@ -121,14 +401,14 @@
     "databases": [
      {
       "service": "db",
-      "engine": "mariadb",
+      "engine": "cockroach",
       "major": 18,
       "volume": "db-data",
       "data_path": "/var/lib/postgresql"
      }
     ]
    },
-   "error": "databases[0] (db): engine \"mariadb\" is not supported (postgres)"
+   "error": "databases[0] (db): engine \"cockroach\" is not supported (postgres, mariadb, mysql)"
   },
   {
    "name": "method dump not yet",
@@ -790,6 +1070,381 @@
     ]
    },
    "error": "databases: at most 8 entries"
+  },
+  {
+   "name": "mariadb 11.8 ok",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mariadb:11.8.10@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n    volumes:\n      - db-data:/var/lib/mysql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "mariadb",
+      "major": "11.8",
+      "volume": "db-data",
+      "data_path": "/var/lib/mysql"
+     }
+    ]
+   },
+   "error": ""
+  },
+  {
+   "name": "mariadb 12.3 upgrades from 11.8 ok",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mariadb:12.3.4@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - db-data:/var/lib/mysql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "mariadb",
+      "major": "12.3",
+      "volume": "db-data",
+      "data_path": "/var/lib/mysql",
+      "upgrade_from": [
+       "11.8"
+      ]
+     }
+    ]
+   },
+   "error": ""
+  },
+  {
+   "name": "mariadb next series ok",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mariadb:12.0.2@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - db-data:/var/lib/mysql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "mariadb",
+      "major": "12.0",
+      "volume": "db-data",
+      "data_path": "/var/lib/mysql",
+      "upgrade_from": [
+       "11.8"
+      ]
+     }
+    ]
+   },
+   "error": ""
+  },
+  {
+   "name": "mariadb skips an LTS",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mariadb:12.3.4@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - db-data:/var/lib/mysql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "mariadb",
+      "major": "12.3",
+      "volume": "db-data",
+      "data_path": "/var/lib/mysql",
+      "upgrade_from": [
+       "11.4"
+      ]
+     }
+    ]
+   },
+   "error": "databases[0] (db): there is no upgrade path from MariaDB 11.4 to 12.3 (MariaDB upgrades to the next release series, or from an LTS to the next LTS)"
+  },
+  {
+   "name": "mariadb stepwise through a declared LTS ok",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mariadb:12.3.4@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - db-data:/var/lib/mysql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "mariadb",
+      "major": "12.3",
+      "volume": "db-data",
+      "data_path": "/var/lib/mysql",
+      "upgrade_from": [
+       "11.4",
+       "11.8"
+      ]
+     }
+    ]
+   },
+   "error": ""
+  },
+  {
+   "name": "mariadb to a rolling release past the next LTS",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mariadb:13.1.2@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - db-data:/var/lib/mysql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "mariadb",
+      "major": "13.1",
+      "volume": "db-data",
+      "data_path": "/var/lib/mysql",
+      "upgrade_from": [
+       "11.8"
+      ]
+     }
+    ]
+   },
+   "error": "databases[0] (db): there is no upgrade path from MariaDB 11.8 to 13.1 (MariaDB upgrades to the next release series, or from an LTS to the next LTS)"
+  },
+  {
+   "name": "mariadb unknown series",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mariadb:11.9.1@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - db-data:/var/lib/mysql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "mariadb",
+      "major": "11.9",
+      "volume": "db-data",
+      "data_path": "/var/lib/mysql"
+     }
+    ]
+   },
+   "error": "databases[0] (db): MariaDB 11.9 is not a release series the Hub knows"
+  },
+  {
+   "name": "mariadb major as a number",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mariadb:11.8.10@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n    volumes:\n      - db-data:/var/lib/mysql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "mariadb",
+      "major": 11,
+      "volume": "db-data",
+      "data_path": "/var/lib/mysql"
+     }
+    ]
+   },
+   "error": "databases[0] (db): MariaDB majors are release series, written quoted (\"8.4\"), not 11"
+  },
+  {
+   "name": "mariadb major doesn't match",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mariadb:12.3.4@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - db-data:/var/lib/mysql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "mariadb",
+      "major": "11.8",
+      "volume": "db-data",
+      "data_path": "/var/lib/mysql"
+     }
+    ]
+   },
+   "error": "databases[0] (db): major 11.8 doesn't match its image \"mariadb:12.3.4@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\""
+  },
+  {
+   "name": "mariadb data path",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mariadb:11.8.10@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n    volumes:\n      - db-data:/data\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "mariadb",
+      "major": "11.8",
+      "volume": "db-data",
+      "data_path": "/data"
+     }
+    ]
+   },
+   "error": "databases[0] (db): MariaDB 11.8's data_path must be /var/lib/mysql (the official image's layout)"
+  },
+  {
+   "name": "mariadb method pg_upgrade",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mariadb:11.8.10@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n    volumes:\n      - db-data:/var/lib/mysql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "mariadb",
+      "major": "11.8",
+      "volume": "db-data",
+      "data_path": "/var/lib/mysql",
+      "method": "pg_upgrade"
+     }
+    ]
+   },
+   "error": "databases[0] (db): method \"pg_upgrade\" is not supported (server_upgrade)"
+  },
+  {
+   "name": "mariadb on a mysql image",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mysql:8.4.13.1@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n    volumes:\n      - db-data:/var/lib/mysql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "mariadb",
+      "major": "8.4",
+      "volume": "db-data",
+      "data_path": "/var/lib/mysql"
+     }
+    ]
+   },
+   "error": "databases[0] (db): its image \"mysql:8.4.13.1@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\" is not a mariadb image (docker.io/library/mariadb)"
+  },
+  {
+   "name": "mariadb unlisted server",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mariadb:11.8.10@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n    volumes:\n      - db-data:/var/lib/mysql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": []
+   },
+   "error": "service \"db\" runs MariaDB with a data volume: declare it in databases"
+  },
+  {
+   "name": "mysql 8.4 four-part tag ok",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mysql:8.4.13.1@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n    volumes:\n      - db-data:/var/lib/mysql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "mysql",
+      "major": "8.4",
+      "volume": "db-data",
+      "data_path": "/var/lib/mysql"
+     }
+    ]
+   },
+   "error": ""
+  },
+  {
+   "name": "mysql 9.7 upgrades from 8.4 ok",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mysql:9.7.4@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - db-data:/var/lib/mysql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "mysql",
+      "major": "9.7",
+      "volume": "db-data",
+      "data_path": "/var/lib/mysql",
+      "runs_with": [
+       "9.7"
+      ],
+      "upgrade_from": [
+       "8.4"
+      ]
+     }
+    ]
+   },
+   "error": ""
+  },
+  {
+   "name": "mysql skips an LTS",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mysql:9.7.4@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - db-data:/var/lib/mysql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "mysql",
+      "major": "9.7",
+      "volume": "db-data",
+      "data_path": "/var/lib/mysql",
+      "upgrade_from": [
+       "8.0"
+      ]
+     }
+    ]
+   },
+   "error": "databases[0] (db): there is no upgrade path from MySQL 8.0 to 9.7 (MySQL upgrades from an LTS to the next LTS, or from an innovation release to the next one or the next LTS)"
+  },
+  {
+   "name": "mysql LTS to an innovation release",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mysql:9.6.0@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - db-data:/var/lib/mysql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "mysql",
+      "major": "9.6",
+      "volume": "db-data",
+      "data_path": "/var/lib/mysql",
+      "upgrade_from": [
+       "8.4"
+      ]
+     }
+    ]
+   },
+   "error": "databases[0] (db): there is no upgrade path from MySQL 8.4 to 9.6 (MySQL upgrades from an LTS to the next LTS, or from an innovation release to the next one or the next LTS)"
+  },
+  {
+   "name": "mysql innovation to the next LTS ok",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mysql:9.7.4@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - db-data:/var/lib/mysql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "mysql",
+      "major": "9.7",
+      "volume": "db-data",
+      "data_path": "/var/lib/mysql",
+      "upgrade_from": [
+       "9.5"
+      ]
+     }
+    ]
+   },
+   "error": ""
+  },
+  {
+   "name": "mysql runs_with an older series ok",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mysql:9.7.4@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - db-data:/var/lib/mysql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "mysql",
+      "major": "9.7",
+      "volume": "db-data",
+      "data_path": "/var/lib/mysql",
+      "runs_with": [
+       "8.4",
+       "9.7"
+      ],
+      "upgrade_from": [
+       "8.4"
+      ]
+     }
+    ]
+   },
+   "error": ""
+  },
+  {
+   "name": "mysql major as a number",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mysql:9.7.4@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - db-data:/var/lib/mysql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "mysql",
+      "major": 9,
+      "volume": "db-data",
+      "data_path": "/var/lib/mysql"
+     }
+    ]
+   },
+   "error": "databases[0] (db): MySQL majors are release series, written quoted (\"8.4\"), not 9"
+  },
+  {
+   "name": "mysql unlisted server",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mysql:9.7.4@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - db-data:/var/lib/mysql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": []
+   },
+   "error": "service \"db\" runs MySQL with a data volume: declare it in databases"
+  },
+  {
+   "name": "postgres major as a series",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": "18.0",
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql"
+     }
+    ]
+   },
+   "error": "databases[0] (db): PostgreSQL majors are numbers, not 18.0"
   }
  ]
 }
