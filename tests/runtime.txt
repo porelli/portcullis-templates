@@ -90,8 +90,6 @@ stalwart	kubernetes	refused	the template is a mail provider: mail isn't availabl
 stalwart	podman	ok	
 texturecraft	kubernetes	refused	service texturecraft mounts a volume but has no numeric user
 texturecraft	podman	ok	
-timemachine	kubernetes	refused	service timemachine mounts a volume but has no numeric user
-timemachine	podman	refused	option share_password is a per-person password: per-person passwords need Docker for now
 vaultwarden	kubernetes	refused	service vaultwarden mounts a volume but has no numeric user
 vaultwarden	podman	ok	
 vectorcraft	kubernetes	refused	service vectorcraft mounts a volume but has no numeric user

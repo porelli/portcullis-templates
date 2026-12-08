@@ -633,7 +633,7 @@
       }
     },
     "option": {
-      "description": "One setting (contracts §13.1). Types: string int size duration bool enum multi_enum list table path secret group groups user users person_secret person_id verified_email (folder is reserved: a shared folder is a path option with a folder block; person_secret and person_id only on router-less custom templates, §13.2; verified_email NEW Firefox own accounts). The structure is checked here; tests/validate.py check_settings applies the Hub's rules.",
+      "description": "One setting (contracts §13.1). Types: string int size duration bool enum multi_enum list records path secret group groups user users person_secret person_id verified_email; device for record fields only (folder is reserved: a shared folder is a path option with a folder block; person_secret and person_id only on router-less custom templates, §13.2; verified_email NEW Firefox own accounts). The structure is checked here; tests/validate.py check_settings applies the Hub's rules.",
       "type": "object",
       "additionalProperties": false,
       "required": ["key", "type"],
@@ -661,16 +661,18 @@
         "options": {"$ref": "#/$defs/settingChoices"},
         "items": {"$ref": "#/$defs/settingItems"},
         "unique": {"type": "boolean"},
-        "columns": {"type": "array", "items": {"$ref": "#/$defs/settingColumn"}},
-        "key_column": {"type": "string"},
+        "record": {"$ref": "#/$defs/recordSpec"},
+        "reserved": {"description": "string: values refused case-insensitively at save (1-32 values of 1-64 characters; contracts §13.2).", "type": "array", "items": {"type": "string"}},
+        "folder_only": {"description": "path: shared folders only, a hand-typed host path is refused (contracts §13.15).", "type": "boolean"},
+        "render": {"description": "Record fields only: the field's own render (unit, integer, true / false, unlimited, join, expand_members; never format; contracts §13.20).", "$ref": "#/$defs/settingRender"},
         "target": {
-          "description": "path: the compose service and the container directory the host path is mounted at.",
+          "description": "path: the compose service and the container directory the host path is mounted at (a record path field: <base>/{id}). A device field: the service only.",
           "type": "object",
           "additionalProperties": false,
-          "required": ["service", "mount"],
+          "required": ["service"],
           "properties": {"service": {"$ref": "#/$defs/serviceName"}, "mount": {"type": "string"}}
         },
-        "mode": {"description": "path: ro | rw (without a folder block; folder.access replaces it).", "type": "string"},
+        "mode": {"description": "path: ro | rw (without a folder block; folder.access replaces it). A device field: ro | rw.", "type": "string"},
         "needs": {"description": "path: read | write (without a folder block; folder.access replaces it).", "type": "string"},
         "writes_as": {
           "description": "path: the uid / gid the app writes as: numbers, or keys of instance int / string options (without a folder block; folder.runs_as replaces it). A gid in 60000-60999 is refused (shared folder groups).",
@@ -691,7 +693,7 @@
         "admin_override": {"description": "person_entered: admins may set a value.", "type": "boolean"},
         "self_visible": {"type": "boolean"},
         "requires": {"description": "Instance options that must be non-empty when this one is.", "type": "array", "items": {"type": "string"}},
-        "requires_any": {"description": "Instance options of which at least one must be non-empty when this one is (contracts §13.9; e.g. a share slot's folder needs readers or writers).", "type": "array", "items": {"type": "string"}},
+        "requires_any": {"description": "Instance options of which at least one must be non-empty when this one is (contracts §13.9; records use record.requires_any).", "type": "array", "items": {"type": "string"}},
         "setup": {"description": "Contracts §13.18 (NEW, apps): a setup choice, asked in the setup form before the first start. Scope instance only, not secret.", "type": "boolean"},
         "fixed_after_start": {"description": "Contracts §13.18 (NEW, apps): the value can't change after the instance's first successful start. Only with setup.", "type": "boolean"},
         "profiles": {
@@ -749,7 +751,8 @@
         "access": {"description": "read (always mounted read-only) | write.", "type": "string"},
         "runs_as": {"$ref": "#/$defs/runsAs"},
         "joins_group": {"description": "How the app joins the folder's group: group_add (default: the Hub adds the folder gid to the target service) | gid_env (the folder gid is written to runs_as.gid_env) | template (the template reads PORTCULLIS_FOLDER_GID_<KEY> itself).", "type": "string"},
-        "must_own": {"description": "The app refuses files it doesn't own: the Hub also makes the app's uid the owner (access: write only).", "type": "boolean"}
+        "must_own": {"description": "The app refuses files it doesn't own: the Hub also makes the app's uid the owner (access: write only).", "type": "boolean"},
+        "read_only_from": {"description": "Record fields only: a bool field of the record; true mounts that record's folder read-only (contracts §13.20).", "type": "string"}
       }
     },
     "runsAs": {
@@ -823,23 +826,17 @@
         "options": {"$ref": "#/$defs/settingChoices"}
       }
     },
-    "settingColumn": {
-      "description": "table: one typed column (string | int | bool | enum); name ^[a-z][a-z0-9_]{0,31}$.",
+    "recordSpec": {
+      "description": "A records option's record block (contracts §13.20): its fields are options without the option-only keys (tests/validate.py checks them).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "type"],
+      "required": ["label", "fields"],
       "properties": {
-        "name": {"type": "string"},
-        "label": {"type": "string"},
-        "type": {"type": "string"},
-        "pattern": {"type": "string"},
-        "format": {"type": "string"},
-        "min_len": {"type": "integer"},
-        "max_len": {"type": "integer"},
-        "min": {"type": "integer"},
-        "max": {"type": "integer"},
-        "required": {"type": "boolean"},
-        "options": {"$ref": "#/$defs/settingChoices"}
+        "label": {"description": "One line, at most 32 characters: Add <label>, Remove <label>.", "type": "string"},
+        "title": {"description": "A string field shown as each record's heading.", "type": "string"},
+        "unique": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["field"], "properties": {"field": {"type": "string"}, "fold": {"description": "case | none (default none).", "type": "string"}}}},
+        "requires_any": {"description": "Fields of the record: a complete record needs at least one of them non-empty.", "type": "array", "items": {"type": "string"}},
+        "fields": {"type": "array", "items": {"$ref": "#/$defs/option"}}
       }
     },
     "settingDelivery": {

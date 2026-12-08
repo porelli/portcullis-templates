@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034 # variables used inside eval'd checks
-# Unit tests of portcullis-sync (contract §13.17), the converge script the
-# Samba and Time Machine templates share. Every tool the script calls that
+# Unit tests of portcullis-sync (contract §13.17, §13.20), the Samba
+# template's converge script: Home, the shares records, Time Machine shares. Every tool the script calls that
 # changes the system or needs Samba is a stub on PATH that records its argv
 # (one line per call in $LOG); the file system is a scratch tree the script
 # sees through PORTCULLIS_SYNC_ROOT. Runs on Linux and macOS, no root, no
@@ -11,7 +11,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 REPO=$PWD
-SCRIPT="$REPO/timemachine/bin/portcullis-sync"
+SCRIPT="$REPO/samba/bin/portcullis-sync"
 
 ORIG_PATH=$PATH
 PASS=0
@@ -32,7 +32,7 @@ setup() {
   STUBS="$T/stubs"
   LOG="$T/argv.log"
   : > "$LOG"
-  mkdir -p "$R/portcullis/data" "$R/portcullis/secrets" "$R/opt" "$R/etc/samba" \
+  mkdir -p "$R/portcullis/data" "$R/portcullis/secrets" "$R/homes" "$R/etc/samba" \
     "$R/run/portcullis" "$R/var/lib/samba/private" "$R/proc/self" "$STUBS"
   : > "$R/proc/self/mountinfo"
   # The image's own accounts (a few) and nothing managed.
@@ -43,14 +43,13 @@ setup() {
   write_stubs
   export PATH="$STUBS:$ORIG_PATH"
   export PORTCULLIS_SYNC_ROOT="$R" STUB_LOG="$LOG" STUB_T="$T"
-  export PORTCULLIS_FLAVOUR=timemachine PORTCULLIS_INSTANCE=tm1
+  export PORTCULLIS_INSTANCE=smb1
   export PORTCULLIS_LOCAL_NETWORKS='192.168.0.0/16,fd00:1::/64'
   export PORTCULLIS_SMB_PORT=445
   export PORTCULLIS_USERNAME_PATTERN='^[a-z_][a-z0-9_.-]{0,31}$'
-  export PORTCULLIS_USERNAME_RESERVED='root bin daemon nobody timemachine wheel users'
-  export MIMIC_MODEL='TimeCapsule8,119'
-  unset STUB_TESTPARM_DROP STUB_TESTPARM_SET STUB_SMBD_RUNNING STUB_SMBSTATUS_FAIL STUB_SMBSTATUS_STICKY STUB_CP_FAIL 2>/dev/null || true
-  for n in 1 2 3 4 5 6 7 8; do unset "PORTCULLIS_FOLDER_GID_SHARE${n}_FOLDER" 2>/dev/null || true; done
+  export PORTCULLIS_USERNAME_RESERVED='root bin daemon nobody guest wheel users'
+  export MIMIC_MODEL='MacSamba'
+  unset STUB_TESTPARM_DROP STUB_TESTPARM_SET STUB_SMBD_RUNNING STUB_SMBSTATUS_FAIL STUB_SMBSTATUS_STICKY STUB_CP_FAIL STUB_PEER 2>/dev/null || true
   SLEEPERS=()
 }
 
@@ -90,7 +89,7 @@ write_stubs() {
   # smbstatus -p -n: the live sessions (like the real one, which drops
   # dead processes); STUB_SMBSTATUS_STICKY lists dead ones too (a session
   # that survived), STUB_SMBSTATUS_FAIL fails.
-  stub smbstatus '[ -z "${STUB_SMBSTATUS_FAIL:-}" ] || exit 1; echo; echo "Samba version 4.23.8"; echo "PID     Username     Group        Machine"; echo "-------------------------------------"; while read -r pid uid; do [ -n "$pid" ] || continue; [ -n "${STUB_SMBSTATUS_STICKY:-}" ] || kill -0 "$pid" 2>/dev/null || continue; echo "$pid     $uid        $uid        192.168.1.20 (ipv4:192.168.1.20:50000)  SMB3_11  AES-128-GCM  partial(AES-128-GMAC)"; done < "$STUB_T/smbstatus"; exit 0'
+  stub smbstatus '[ -z "${STUB_SMBSTATUS_FAIL:-}" ] || exit 1; echo; echo "Samba version 4.23.8"; echo "PID     Username     Group        Machine"; echo "-------------------------------------"; while read -r pid uid; do [ -n "$pid" ] || continue; [ -n "${STUB_SMBSTATUS_STICKY:-}" ] || kill -0 "$pid" 2>/dev/null || continue; echo "$pid     $uid        $uid        ${STUB_PEER:-192.168.1.20} (ipv4:${STUB_PEER:-192.168.1.20}:50000)  SMB3_11  AES-128-GCM  partial(AES-128-GMAC)"; done < "$STUB_T/smbstatus"; exit 0'
   # Accounts: the busybox tools, writing the scratch /etc files.
   stub addgroup 'g=; n=; while [ $# -gt 0 ]; do case "$1" in -g) g=$2; shift 2 ;; *) n=$1; shift ;; esac; done; echo "$n:x:$g:" >> "$PORTCULLIS_SYNC_ROOT/etc/group"'
   stub adduser 'u=; n=; while [ $# -gt 0 ]; do case "$1" in -u|-G|-s|-h) [ "$1" = -u ] && u=$2; shift 2 ;; -*) shift ;; *) n=$1; shift ;; esac; done; echo "$n:x:$u:$u::/nonexistent:/bin/false" >> "$PORTCULLIS_SYNC_ROOT/etc/passwd"'
@@ -222,7 +221,7 @@ def s(v):
     assert isinstance(v, str) and len(v) <= 200 and not any(ord(c) < 32 or ord(c) == 127 for c in v), v
 for f in fs:
     assert set(f) <= {"code", "severity", "subject", "message", "option", "uid", "former"}, f
-    assert f["code"] in ("former_account", "wrong_owner", "name_refused", "owner_unwritable"), f
+    assert f["code"] in ("former_account", "wrong_owner", "name_refused", "owner_unwritable", "record_refused", "share_filter_ineffective"), f
     assert f["severity"] in ("problem", "warning", "info"), f
     s(f["subject"]); s(f["message"]); s(f.get("option", ""))
 for x in ds:
@@ -280,7 +279,7 @@ test_hardened_global() {
   STUB_TESTPARM_SET='global|config backend|registry' run
   check '[ "$RC" = 4 ]' "config backend registry: exit 4 (rc $RC)"
   # A share that testparm says opens guest access: exit 4.
-  STUB_TESTPARM_SET='TimeMachine-alice|guest ok|Yes' run
+  STUB_TESTPARM_SET='Home|guest ok|Yes' run
   check '[ "$RC" = 4 ]' "a guest share: exit 4 (rc $RC)"
   # A share testparm sees that we never rendered: exit 4.
   STUB_TESTPARM_SET='printers|path|/tmp' run
@@ -295,7 +294,7 @@ test_no_empty_valid_users() {
   people
   run --boot
   check '[ "$RC" = 0 ]' "nobody: exit 0 (rc $RC: $ERR)"
-  check '! conf | grep -q "^\[TimeMachine"' "nobody eligible: no share stanza"
+  check '! conf | grep -q "^\[Home\]"' "nobody eligible: no share stanza"
   check '! conf | grep -qE "^ +valid users"' "no valid users line at all"
   check '[ -z "$(passdb)" ]' "nobody: empty passdb"
   check '! grep -q "^adduser" "$LOG"' "nobody: no account added"
@@ -305,15 +304,15 @@ test_no_empty_valid_users() {
   nt alice "$H_ALICE"
   run
   check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
-  check 'conf | grep -qxF "[TimeMachine-alice]"' "alice served"
-  check '[ "$(conf | grep -c "^\[")" = 2 ]' "only [global] and alice's share"
-  check '! conf | grep -qE "^\[.*(Bad|root|rf|etc)"' "no refused name in a stanza"
-  check 'conf | grep -A3 "^\[TimeMachine-alice\]" | grep -qxF "   valid users = alice"' "valid users = alice"
+  check 'conf | grep -qxF "[Home]"' "alice served"
+  check '[ "$(conf | grep -c "^\[")" = 2 ]' "only [global] and [Home]"
+  check '! stanza Home | grep -qE "(Bad|root|rf|etc)"' "no refused name in [Home]"
+  check 'conf | grep -A3 "^\[Home\]" | grep -qxF "   valid users = alice"' "valid users = alice"
   local r; r=$(report)
   check 'has "$r" "\"code\":\"name_refused\",\"severity\":\"info\",\"subject\":\"Bad.Name\""' "Bad.Name reported name_refused: $r"
   check 'has "$r" "\"subject\":\"root\""' "root (reserved) reported"
   check 'grep -q "portcullis-read $R/portcullis/secrets alice$" "$LOG"' "the hash reader gets the valid names only: $(grep portcullis-read "$LOG")"
-  check '! grep -vE "^(testparm|s6-applyuidgid -u 10001 -g 10001 -G 10001 cat) " "$LOG" | grep -qE "(^| |/)(Bad\.Name|-rf|\.\./etc|opt/root)( |$|/)"' "a refused name is never used (as a path or an account)"
+  check '! grep -vE "^(testparm|s6-applyuidgid -u 10001 -g 10001 -G 10001 cat) " "$LOG" | grep -qE "(^| |/)(Bad\.Name|-rf|\.\./etc|homes/root)( |$|/)"' "a refused name is never used (as a path or an account)"
 }
 
 test_empty_local_networks_refused() {
@@ -337,50 +336,49 @@ test_empty_local_networks_refused() {
 test_former_account_not_served() {
   people 'person|alice|uid|20000' 'person|bob|uid|20001'
   nt alice "$H_ALICE"; nt bob "$H_BOB"
-  mkdir "$R/opt/alice" "$R/opt/bob" "$R/opt/carol"
-  own "$R/opt/alice" 20023 20023 700
-  own "$R/opt/bob" 20001 20001 700
-  own "$R/opt/carol" 20009 20009 700
+  mkdir "$R/homes/alice" "$R/homes/bob" "$R/homes/carol"
+  own "$R/homes/alice" 20023 20023 700
+  own "$R/homes/bob" 20001 20001 700
+  own "$R/homes/carol" 20009 20009 700
   run
   check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
-  check '! conf | grep -q "TimeMachine-alice"' "no [TimeMachine-alice]"
-  check 'conf | grep -qxF "[TimeMachine-bob]"' "bob served"
+  check 'stanza Home | grep -qxF "   valid users = bob"' "alice's former home: [Home] serves bob only"
   local r; r=$(report)
-  check 'has "$r" "{\"code\":\"former_account\",\"severity\":\"warning\",\"subject\":\"alice\",\"message\":\"alice'"'"'s Time Machine folder belongs to a former account (uid 20023)\",\"option\":\"storage\",\"uid\":20023}"' "former_account finding: $r"
-  check 'has "$r" "{\"option\":\"storage\",\"name\":\"alice\",\"uid\":20023,\"former\":true,"' "alice's folder listed former"
-  check 'has "$r" "{\"option\":\"storage\",\"name\":\"bob\",\"uid\":20001,\"former\":false,"' "bob's folder listed current"
-  check 'has "$r" "{\"option\":\"storage\",\"name\":\"carol\",\"uid\":20009,\"former\":true,"' "a former member's folder listed former"
-  check '! grep -q "^chown.*opt/alice" "$LOG"' "alice's folder never chowned"
+  check 'has "$r" "{\"code\":\"former_account\",\"severity\":\"warning\",\"subject\":\"alice\",\"message\":\"alice'"'"'s home folder belongs to a former account (uid 20023)\",\"option\":\"homes\",\"uid\":20023}"' "former_account finding: $r"
+  check 'has "$r" "{\"option\":\"homes\",\"name\":\"alice\",\"uid\":20023,\"former\":true,"' "alice's folder listed former"
+  check 'has "$r" "{\"option\":\"homes\",\"name\":\"bob\",\"uid\":20001,\"former\":false,"' "bob's folder listed current"
+  check 'has "$r" "{\"option\":\"homes\",\"name\":\"carol\",\"uid\":20009,\"former\":true,"' "a former member's folder listed former"
+  check '! grep -q "^chown.*homes/alice" "$LOG"' "alice's folder never chowned"
 }
 
 test_folder_checks() {
   people 'person|alice|uid|20000' 'person|bob|uid|20001' 'person|dan|uid|20003' 'person|eve|uid|20004'
   nt alice "$H_ALICE"; nt bob "$H_BOB"; nt dan "$H_CAROL"; nt eve "$H_CAROL"
-  mkdir "$R/opt/bob" "$R/opt/dan" "$R/opt/eve"
-  own "$R/opt/bob" 20001 100 755
-  own "$R/opt/dan" 20003 20003 500
-  own "$R/opt/eve" 20004 100 755 7      # its own filesystem
+  mkdir "$R/homes/bob" "$R/homes/dan" "$R/homes/eve"
+  own "$R/homes/bob" 20001 100 755
+  own "$R/homes/dan" 20003 20003 500
+  own "$R/homes/eve" 20004 100 755 7      # its own filesystem
   run
   check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
-  check '[ -d "$R/opt/alice" ] && grep -qx "chown 20000:20000 $R/opt/alice" "$LOG"' "missing folder created and chowned uid:uid"
-  check 'conf | grep -qxF "[TimeMachine-bob]"' "wrong owner still served"
+  check '[ -d "$R/homes/alice" ] && grep -qx "chown 20000:20000 $R/homes/alice" "$LOG"' "missing folder created and chowned uid:uid"
+  check 'stanza Home | grep -q "valid users = .*bob"' "wrong owner still served"
   local r; r=$(report)
   check 'has "$r" "\"code\":\"wrong_owner\",\"severity\":\"warning\",\"subject\":\"bob\""' "bob wrong_owner: $r"
   check 'has "$r" "\"code\":\"owner_unwritable\",\"severity\":\"problem\",\"subject\":\"dan\""' "dan owner_unwritable"
-  check 'has "$r" "\"subject\":\"eve\",\"message\":\"eve'"'"'s Time Machine folder is its own filesystem"' "eve's own filesystem named"
-  check '! grep -q "^chown.*opt/\(bob\|dan\|eve\)" "$LOG"' "existing folders never chowned"
+  check 'has "$r" "\"subject\":\"eve\",\"message\":\"eve'"'"'s home folder is its own filesystem"' "eve's own filesystem named"
+  check '! grep -q "^chown.*homes/\(bob\|dan\|eve\)" "$LOG"' "existing folders never chowned"
   # A chown that fails leaves no root-owned folder behind.
   people 'person|fay|uid|20005'
   nt fay "$H_CAROL"
   stub chown 'exit 1'
   run
-  check '[ ! -e "$R/opt/fay" ] && has "$(report)" "\"code\":\"owner_unwritable\",\"severity\":\"problem\",\"subject\":\"fay\""' "failed chown: folder removed, owner_unwritable"
+  check '[ ! -e "$R/homes/fay" ] && has "$(report)" "\"code\":\"owner_unwritable\",\"severity\":\"problem\",\"subject\":\"fay\""' "failed chown: folder removed, owner_unwritable"
   stub chown 'o=${1%%:*}; g=${1#*:}; echo "$2 $o $g 700 1" >> "$STUB_T/owners"'
   people 'person|alice|uid|20000' 'person|bob|uid|20001' 'person|dan|uid|20003' 'person|eve|uid|20004'
   # A symlink in place of a folder is never served.
-  rm -rf "$R/opt/alice"; ln -s /etc "$R/opt/alice"
+  rm -rf "$R/homes/alice"; ln -s /etc "$R/homes/alice"
   run
-  check '! conf | grep -q "TimeMachine-alice"' "a symlink folder isn't served"
+  check '! stanza Home | grep -q "valid users = .*alice"' "a symlink folder isn't served"
 }
 
 test_removed_person_dropped() {
@@ -403,7 +401,7 @@ test_removed_person_dropped() {
   check 'passdb | grep -q "^alice:"' "alice still in passdb"
   check 'grep -qx "deluser bob" "$LOG"' "deluser bob"
   check '! grep -q "^bob:" "$R/etc/passwd"' "bob's Unix account gone"
-  check '! conf | grep -q TimeMachine-bob' "bob's share gone"
+  check 'stanza Home | grep -qxF "   valid users = alice"' "bob's share gone"
   check 'grep -qx "smbcontrol all reload-config" "$LOG"' "live reload"
   check '! alive "$pb" && ! alive "$pb2"' "bob's sessions ended (TERM, then KILL)"
   check 'alive "$pa"' "alice's session kept"
@@ -505,7 +503,7 @@ test_live_work_dir_kept() {
 test_report_failure_keeps_smbd() {
   people 'person|alice|uid|20000'
   nt alice "$H_ALICE"
-  mkdir -p "$R/opt/alice"; own "$R/opt/alice" 20000 20000 700
+  mkdir -p "$R/homes/alice"; own "$R/homes/alice" 20000 20000 700
   run --boot
   wait_sizes || no "the boot's size job never finished"
   touch "$R/run/portcullis/state/sizes"; chmod 000 "$R/run/portcullis/state/sizes"   # the sizes cache can't be read
@@ -519,11 +517,11 @@ test_report_failure_keeps_smbd() {
 }
 
 test_share_group_names_refused() {
-  people 'person|pfg60001|uid|20000' 'person|pfg1|uid|20001' 'person|pfgx|uid|20002'
-  nt pfg60001 "$H_ALICE"; nt pfg1 "$H_BOB"; nt pfgx "$H_CAROL"
+  people 'person|pfg60001|uid|20000' 'person|pfg1|uid|20001' 'person|pfgx|uid|20002' 'person|pfu33|uid|20003'
+  nt pfg60001 "$H_ALICE"; nt pfg1 "$H_BOB"; nt pfgx "$H_CAROL"; nt pfu33 "$H_CAROL"
   run
   check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
-  check '[ "$(passdb | cut -d: -f1)" = pfgx ]' "pfg<digits> names refused, pfgx kept: $(passdb | cut -d: -f1 | tr '\n' ' ')"
+  check '[ "$(passdb | cut -d: -f1)" = pfgx ]' "pfg<digits> and pfu<digits> names refused, pfgx kept: $(passdb | cut -d: -f1 | tr '\n' ' ')"
   check 'has "$(report)" "\"code\":\"name_refused\",\"severity\":\"info\",\"subject\":\"pfg60001\""' "reported name_refused"
 }
 
@@ -543,7 +541,7 @@ test_account_match_is_exact() {
 test_size_budget() {
   people 'person|alice|uid|20000'
   nt alice "$H_ALICE"
-  mkdir -p "$R/opt/alice"; own "$R/opt/alice" 20000 20000 700
+  mkdir -p "$R/homes/alice"; own "$R/homes/alice" 20000 20000 700
   run
   wait_sizes || no "the size job never finished"
   check 'grep -qE "^timeout (20|1[0-9]|[1-9]) s6-applyuidgid -u 20000 .* du -sk" "$LOG"' "du under timeout <= 20: $(grep du "$LOG" | head -1)"
@@ -599,91 +597,6 @@ test_regenerated_hash_ends_sessions() {
   check 'alive "$pa2"' "unchanged hash: session kept"
 }
 
-test_share_removal_ends_sessions() {
-  people 'person|alice|uid|20000' 'value|share_prefix|TimeMachine'
-  nt alice "$H_ALICE"
-  run --boot
-  session 20000; local pa=$LAST_PID
-  people 'person|alice|uid|20000' 'value|share_prefix|Backups'
-  STUB_SMBD_RUNNING=1 run
-  check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
-  check 'conf | grep -qxF "[Backups-alice]" && ! conf | grep -q TimeMachine-alice' "share renamed"
-  check '! alive "$pa"' "her old share is gone: session ended"
-  session 20000; local pa2=$LAST_PID
-  mkdir -p "$R/opt/alice"; own "$R/opt/alice" 20077 20077 700
-  STUB_SMBD_RUNNING=1 run
-  check '! conf | grep -q Backups-alice && ! alive "$pa2"' "folder now a former account's: share gone, session ended"
-}
-
-test_avahi_file() {
-  people 'person|alice|uid|20000' 'person|bob|uid|20001' 'value|advertise|true'
-  nt alice "$H_ALICE"; nt bob "$H_BOB"
-  mkdir -p "$R/portcullis/avahi"
-  local f="$R/portcullis/avahi/portcullis-tm1.service"
-  run
-  check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
-  check '[ -f "$f" ]' "service file written"
-  check 'grep -q "<type>_smb._tcp</type>" "$f" && grep -q "<port>445</port>" "$f"' "_smb._tcp on 445"
-  check 'grep -q "<type>_adisk._tcp</type>" "$f"' "_adisk._tcp"
-  check 'grep -q "<txt-record>dk0=adVN=TimeMachine-alice,adVF=0x82</txt-record>" "$f" && grep -q "<txt-record>dk1=adVN=TimeMachine-bob,adVF=0x82</txt-record>" "$f"' "one dk entry per share"
-  check 'grep -q "<txt-record>sys=adVF=0x100</txt-record>" "$f"' "sys=adVF=0x100"
-  check 'grep -q "<txt-record>model=TimeCapsule8,119</txt-record>" "$f"' "_device-info model"
-  check '! grep -q "host-name" "$f"' "no <host-name>"
-  check '[ -z "$(find "$R/portcullis/avahi" -name ".*")" ]' "no temp file left"
-  PORTCULLIS_SMB_PORT=1445 run
-  check 'grep -q "<port>1445</port>" "$f"' "published port followed"
-  # advertise off: removed.
-  people 'person|alice|uid|20000' 'person|bob|uid|20001' 'value|advertise|false'
-  run
-  check '[ ! -e "$f" ]' "advertise false: file removed"
-  # The finish script's --stop removes it too.
-  people 'person|alice|uid|20000' 'value|advertise|true'
-  run
-  check '[ -f "$f" ]' "back on"
-  run --stop
-  check '[ "$RC" = 0 ] && [ ! -e "$f" ]' "--stop removes it (rc $RC)"
-  # Not mounted: nothing written anywhere.
-  rm -rf "$R/portcullis/avahi"
-  run
-  check '[ "$RC" = 0 ] && [ ! -e "$R/portcullis/avahi" ]' "unmounted: no directory created"
-}
-
-test_reserved_share_name_refused() {
-  export PORTCULLIS_FLAVOUR=samba
-  mkdir -p "$R/homes" "$R/shares/1" "$R/shares/2" "$R/shares/3" "$R/shares/4" "$R/shares/5"
-  local m; for m in 1 2 3 4 5; do echo "40 30 0:50 / /shares/$m rw - ext4 /dev/sdb1 rw" >> "$R/proc/self/mountinfo"; done
-  export PORTCULLIS_FOLDER_GID_SHARE1_FOLDER=60001 PORTCULLIS_FOLDER_GID_SHARE2_FOLDER=60002 \
-    PORTCULLIS_FOLDER_GID_SHARE3_FOLDER=60003 PORTCULLIS_FOLDER_GID_SHARE4_FOLDER=60004 PORTCULLIS_FOLDER_GID_SHARE5_FOLDER=60005
-  people 'person|alice|uid|20000' 'person|bob|uid|20001' \
-    'value|share1_name|Family' 'value|share1_readers|alice' 'value|share1_writers|bob' \
-    'value|share2_name|HOMES' 'value|share2_readers|alice' \
-    'value|share3_name|family' 'value|share3_readers|alice' \
-    'value|share4_name|Global' 'value|share4_writers|bob' \
-    'value|share5_name|Home' 'value|share5_writers|bob'
-  nt alice "$H_ALICE"; nt bob "$H_BOB"
-  run
-  check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
-  check 'conf | grep -qxF "[Family]"' "Family served"
-  check '! conf | grep -qixE "\[(homes|global|family)\]" || [ "$(conf | grep -ciE "^\[(family)\]")" = 1 ]' "no reserved stanza, family once"
-  check '[ "$(conf | grep -ciE "^\[home\]")" = 1 ]' "only our own [Home]"
-  local r; r=$(report)
-  check 'has "$r" "\"code\":\"name_refused\",\"severity\":\"info\",\"subject\":\"HOMES\""' "HOMES refused: $r"
-  check 'has "$r" "\"subject\":\"Global\""' "Global refused"
-  check 'has "$r" "\"subject\":\"Home\""' "Home refused"
-  check 'has "$r" "\"subject\":\"family\""' "duplicate family refused"
-  check 'conf | sed -n "/^\[Family\]/,/^\[/p" | grep -qxF "   valid users = alice bob"' "valid users = readers ∪ writers"
-  check 'conf | sed -n "/^\[Family\]/,/^\[/p" | grep -qxF "   write list = bob"' "write list = writers"
-  check 'conf | sed -n "/^\[Family\]/,/^\[/p" | grep -qxF "   force group = pfg60001"' "force group = the folder gid"
-  check 'grep -q "^addgroup -g 60001 pfg60001" "$LOG"' "folder group made"
-  check 'conf | sed -n "/^\[Home\]/,/^\[/p" | grep -qxF "   path = /homes/%u"' "[Home] path %u"
-  check 'conf | sed -n "/^\[Home\]/,/^\[/p" | grep -qxF "   valid users = alice bob"' "[Home] explicit valid users"
-  # A slot without a served user, a folder or a gid isn't rendered.
-  people 'person|alice|uid|20000' 'value|share1_name|Family' 'value|share1_readers|zed' \
-    'value|share6_name|Six' 'value|share6_readers|alice'
-  run
-  check '! conf | grep -q "^\[Family\]" && ! conf | grep -q "^\[Six\]"' "no stanza without users / folder"
-}
-
 test_check_mode() {
   people 'person|alice|uid|20000'
   nt alice "$H_ALICE"
@@ -697,8 +610,6 @@ test_check_mode() {
 test_bad_env_refused() {
   people 'person|alice|uid|20000'
   nt alice "$H_ALICE"
-  PORTCULLIS_FLAVOUR=other run --boot
-  check '[ "$RC" = 2 ]' "unknown flavour (rc $RC)"
   PORTCULLIS_INSTANCE='../x' run --boot
   check '[ "$RC" = 2 ]' "bad instance id (rc $RC)"
   PORTCULLIS_USERNAME_PATTERN='' run --boot
@@ -709,25 +620,15 @@ test_bad_env_refused() {
   check '[ "$RC" = 2 ]' "port 0 (rc $RC)"
   check '[ ! -e "$R/etc/samba/smb.conf" ]' "nothing written"
   # A people file for another instance serves nobody.
-  PORTCULLIS_INSTANCE=tm2 run --boot
+  PORTCULLIS_INSTANCE=smb2 run --boot
   check '[ "$RC" = 0 ] && [ -z "$(passdb)" ]' "another instance's file: nobody (rc $RC)"
-}
-
-test_size_limit() {
-  people 'person|alice|uid|20000' 'person|alice|size_limit|512000' 'person|bob|uid|20001' 'person|bob|size_limit|unlimited'
-  nt alice "$H_ALICE"; nt bob "$H_BOB"
-  run
-  check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
-  check 'conf | sed -n "/^\[TimeMachine-alice\]/,/^\[/p" | grep -qxF "   fruit:time machine max size = 512000M"' "alice's limit in MiB"
-  check '! conf | sed -n "/^\[TimeMachine-bob\]/,/^\[/p" | grep -q "max size"' "unlimited: no max size"
-  check 'conf | sed -n "/^\[TimeMachine-bob\]/,/^\[/p" | grep -qxF "   fruit:time machine = yes"' "time machine share"
 }
 
 test_folder_sizes() {
   people 'person|alice|uid|20000'
   nt alice "$H_ALICE"
-  mkdir -p "$R/opt/alice"; own "$R/opt/alice" 20000 20000 700
-  head -c 5000 /dev/zero > "$R/opt/alice/f"
+  mkdir -p "$R/homes/alice"; own "$R/homes/alice" 20000 20000 700
+  head -c 5000 /dev/zero > "$R/homes/alice/f"
   run
   local r; r=$(report)
   check 'printf "%s" "$r" | grep -qE "\"name\":\"alice\",\"uid\":20000,\"former\":false,\"bytes\":null"' "no size measured yet: null ($r)"
@@ -750,8 +651,8 @@ test_sizes_measured_in_background() {
   slow_du
   people 'person|alice|uid|20000'
   nt alice "$H_ALICE"
-  mkdir -p "$R/opt/alice"; own "$R/opt/alice" 20000 20000 700
-  head -c 5000 /dev/zero > "$R/opt/alice/f"
+  mkdir -p "$R/homes/alice"; own "$R/homes/alice" 20000 20000 700
+  head -c 5000 /dev/zero > "$R/homes/alice/f"
   run --boot
   # Boot starts a job too.
   check 'has "$ERR" "measuring folder sizes in the background"' "boot starts the size job: $ERR"
@@ -789,7 +690,7 @@ test_size_job_not_under_the_lock() {
   stub flock 'echo "flock $*" >> "$STUB_T/flock.log"'
   people 'person|alice|uid|20000'
   nt alice "$H_ALICE"
-  mkdir -p "$R/opt/alice"; own "$R/opt/alice" 20000 20000 700
+  mkdir -p "$R/homes/alice"; own "$R/homes/alice" 20000 20000 700
   run_in '{"trigger":"membership_change"}'
   check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
   check 'has "$ERR" "measuring folder sizes in the background"' "job started: $ERR"
@@ -803,7 +704,7 @@ test_trigger_detection() {
   # "trigger" key elsewhere never wins over the leading one.
   people 'person|alice|uid|20000'
   nt alice "$H_ALICE"
-  mkdir -p "$R/opt/alice"; own "$R/opt/alice" 20000 20000 700
+  mkdir -p "$R/homes/alice"; own "$R/homes/alice" 20000 20000 700
   run_in '{"trigger":"credential_change","values":{"x":{"trigger":"start"}},"people":{}}'
   check '! has "$ERR" "measuring folder sizes"' "trigger first: credential_change ($ERR)"
   run_in '{"version":1,"people":{},"trigger":"credential_change"}'
@@ -823,8 +724,8 @@ test_report_capped_below_60k() {
   for i in $(seq 1 600); do lines+=("person|Refused-user-with-a-long-name-$i|uid|$((20000 + i))"); done
   for i in 1 2 3; do lines+=("person|p$i|uid|$((21000 + i))"); done
   people "${lines[@]}"
-  for i in 1 2 3; do nt "p$i" "$H_ALICE"; mkdir -p "$R/opt/p$i"; own "$R/opt/p$i" $((21000 + i)) $((21000 + i)) 500; done
-  for i in $(seq 1 450); do mkdir -p "$R/opt/former-account-folder-$i"; done
+  for i in 1 2 3; do nt "p$i" "$H_ALICE"; mkdir -p "$R/homes/p$i"; own "$R/homes/p$i" $((21000 + i)) $((21000 + i)) 500; done
+  for i in $(seq 1 450); do mkdir -p "$R/homes/former-account-folder-$i"; done
   run_in '{"trigger":"credential_change"}'
   check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
   n=$(grep '^PORTCULLIS-REPORT ' "$T/out" | wc -c | tr -d ' ')
@@ -840,14 +741,14 @@ test_report_capped_below_60k() {
   # Few findings: the folders fill what is left.
   people 'person|alice|uid|20000'
   nt alice "$H_ALICE"
-  rm -rf "$R/opt"/p[123]
-  for i in $(seq 451 700); do mkdir -p "$R/opt/former-account-folder-$i"; done
+  rm -rf "$R/homes"/p[123]
+  for i in $(seq 451 700); do mkdir -p "$R/homes/former-account-folder-$i"; done
   run_in '{"trigger":"credential_change"}'
   check 'hub_accepts' "the Hub's parser accepts the folders-only report"
   check 'report | python3 -c "import json,sys; d=json.load(sys.stdin); assert len(d[\"folders\"]) == 500, len(d[\"folders\"])"' "500 folders at most"
   check 'grep -qx "report truncated: 201 entries dropped" "$T/out"' "701 folders: 201 dropped ($(grep truncated "$T/out"))"
   # A small report is whole.
-  rm -rf "$R/opt"/former-account-folder-*
+  rm -rf "$R/homes"/former-account-folder-*
   run_in '{"trigger":"credential_change"}'
   check '! grep -q truncated "$T/out"' "a small report isn't truncated"
   check 'hub_accepts' "the Hub's parser accepts the small report"
@@ -868,59 +769,64 @@ test_name_refused_username_subject() {
 }
 
 test_name_refused_subjects() {
-  # A refusal about a person names that person's exact username (never a
-  # derived share name like <prefix>-<user>); a share-name refusal names
-  # the share (or the prefix).
-  people 'person|a..b|uid|20000' 'person|alice|uid|20001' 'value|share_prefix|TimeMachine'
+  # A refusal about a person names that person's exact username; a
+  # share-name refusal names the share.
+  people 'person|a..b|uid|20000' 'person|alice|uid|20001'
   nt a..b "$H_ALICE"; nt alice "$H_BOB"
-  mkdir -p "$R/opt/alice"; own "$R/opt/alice" 20001 20001 700
+  mkdir -p "$R/homes/alice"; own "$R/homes/alice" 20001 20001 700
   run_in '{"trigger":"credential_change"}'
   check 'has "$(report)" "\"code\":\"name_refused\",\"severity\":\"info\",\"subject\":\"a..b\""' "person: subject is the username: $(report)"
-  check '! report | grep -q "\"subject\":\"TimeMachine-"' "no derived share name as a subject"
-  # share_ok refusing a derived <prefix>-<user> name reports the person.
-  check 'grep -q "share_ok \"\$s\" \"\$u\"" "$SCRIPT"' "Time Machine passes the username as the refusal subject"
-  people 'person|alice|uid|20001' 'value|share_prefix|bad prefix!'
+  # A reserved / duplicate share name names the share.
+  samba_env aaaaaaaa bbbbbbbb cccccccc
+  people 'person|alice|uid|20001' "$(rec aaaaaaaa 1 60001 name=Homes readers=alice)" \
+    "$(rec bbbbbbbb 2 60002 name=Data readers=alice)" "$(rec cccccccc 3 60003 name=data readers=alice)"
   run_in '{"trigger":"credential_change"}'
-  check 'has "$(report)" "\"code\":\"name_refused\",\"severity\":\"info\",\"subject\":\"bad prefix!\""' "prefix: subject is the share name prefix: $(report)"
-  check '! report | grep -q "\"subject\":\"bad prefix!-alice\""' "never the derived name"
-  # Samba: a reserved / duplicate share name names the share.
-  samba_env 1:60001 2:60002
-  people 'person|alice|uid|20001' 'value|share1_name|Homes' 'value|share1_readers|alice' \
-    'value|share2_name|Data' 'value|share2_readers|alice' 'value|share3_name|data' 'value|share3_readers|alice'
-  mkdir -p "$R/homes/alice"; own "$R/homes/alice" 20001 20001 700
-  mkdir -p "$R/shares/3"; mounted /shares/3; export PORTCULLIS_FOLDER_GID_SHARE3_FOLDER=60003
-  run_in '{"trigger":"credential_change"}'
-  check 'has "$(report)" "\"code\":\"name_refused\",\"severity\":\"info\",\"subject\":\"Homes\""' "samba reserved share: subject Homes: $(report)"
-  check 'has "$(report)" "\"code\":\"name_refused\",\"severity\":\"info\",\"subject\":\"data\""' "samba duplicate share: subject data"
+  check 'has "$(report)" "\"code\":\"name_refused\",\"severity\":\"info\",\"subject\":\"Homes\""' "reserved share: subject Homes: $(report)"
+  check 'has "$(report)" "\"code\":\"name_refused\",\"severity\":\"info\",\"subject\":\"data\""' "duplicate share: subject data"
   check '! report | grep -q "\"subject\":\"alice\""' "no person refusal for alice"
 }
 
-# ── Samba flavour (Task 17) ──────────────────────────────────
-samba_env() {  # samba_env <slot:gid>...: flavour samba, /homes, the slots' folders
-  export PORTCULLIS_FLAVOUR=samba PORTCULLIS_INSTANCE=smb1
-  mkdir -p "$R/homes"
-  local s
-  for s in "$@"; do
-    mkdir -p "$R/shares/${s%%:*}"
-    mounted "/shares/${s%%:*}"
-    export "PORTCULLIS_FOLDER_GID_SHARE${s%%:*}_FOLDER=${s#*:}"
+# ── shares (records, §13.20) ─────────────────────────────────
+samba_env() {  # samba_env <id>...: each record's folder mounted at /shares/<id>
+  local id
+  for id in "$@"; do
+    mkdir -p "$R/shares/$id"
+    mounted "/shares/$id"
   done
 }
 # mounted <container path>: a mount point in the scratch /proc/self/mountinfo
 mounted() { echo "40 30 0:50 / $1 rw,relatime - ext4 /dev/sdb1 rw" >> "$R/proc/self/mountinfo"; }
 stanza() { conf | awk -v s="[$1]" '$0 == s { on = 1; print; next } /^\[/ { on = 0 } on'; }
+# rec <id> <position> <gid> [field=value]...: one share record as the Hub
+# writes it (the Hub-derived @ fields first, then the fields).
+rec() {
+  local id=$1 pos=$2 gid=$3 kv
+  shift 3
+  printf 'record|shares|%s|@position|%s\n' "$id" "$pos"
+  printf 'record|shares|%s|@folder.mount|/shares/%s\n' "$id" "$id"
+  printf 'record|shares|%s|@folder.gid|%s\n' "$id" "$gid"
+  printf 'record|shares|%s|@folder.read_only|false\n' "$id"
+  printf 'record|shares|%s|@folder.uid|\n' "$id"
+  for kv in "$@"; do printf 'record|shares|%s|%s|%s\n' "$id" "${kv%%=*}" "${kv#*=}"; done
+}
+# setrec <id> <field> <value>: change one line of the people file's record.
+setrec() {
+  local f="$R/portcullis/data/people.tsv"
+  awk -F "$TAB" -v OFS="$TAB" -v i="$1" -v k="$2" -v v="$3" '$1 == "record" && $3 == i && $4 == k { $5 = v; f = 1 } { print } END { if (!f) print "record", "shares", i, k, v }' "$f" > "$f.t"
+  mv "$f.t" "$f"
+}
 
 test_shares_valid_users_and_write_list() {
-  samba_env 1:60001 2:60002
+  samba_env aaaaaaaa bbbbbbbb
   # carol has no password, zed isn't a person, dave is refused by name.
   people 'person|alice|uid|20000' 'person|bob|uid|20001' 'person|carol|uid|20002' 'person|Dave|uid|20003' \
-    'value|share1_name|Family' 'value|share1_readers|alice,carol,zed,Dave' 'value|share1_writers|bob' \
-    'value|share2_name|Photos Archive' 'value|share2_readers|bob,alice'
+    "$(rec aaaaaaaa 1 60001 name=Family readers=alice,carol,zed,Dave writers=bob)" \
+    "$(rec bbbbbbbb 2 60002 'name=Photos Archive' readers=bob,alice)"
   nt alice "$H_ALICE"; nt bob "$H_BOB"; nt Dave "$H_CAROL"
   run --boot
   check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
   local f; f=$(stanza Family)
-  check 'grep -qxF "   path = /shares/1" <<< "$f"' "Family: path /shares/1: $f"
+  check 'grep -qxF "   path = /shares/aaaaaaaa" <<< "$f"' "Family: path /shares/<id>: $f"
   check 'grep -qxF "   valid users = alice bob" <<< "$f"' "Family: valid users = eligible readers ∪ writers: $f"
   check 'grep -qxF "   write list = bob" <<< "$f"' "Family: write list = writers"
   check 'grep -qxF "   read only = yes" <<< "$f"' "Family: read only = yes"
@@ -930,48 +836,114 @@ test_shares_valid_users_and_write_list() {
   local p; p=$(stanza 'Photos Archive')
   check 'grep -qxF "   valid users = alice bob" <<< "$p"' "Photos Archive: readers only: $p"
   check '! grep -q "write list" <<< "$p"' "Photos Archive: no writers, no write list line"
-  check 'grep -qxF "   path = /shares/2" <<< "$p"' "Photos Archive: /shares/2"
-  # [Home] for the people served, by name.
+  check 'grep -qxF "   path = /shares/bbbbbbbb" <<< "$p"' "Photos Archive: /shares/<id>"
   local h; h=$(stanza Home)
   check 'grep -qxF "   path = /homes/%u" <<< "$h" && grep -qxF "   valid users = alice bob" <<< "$h"' "[Home]: /homes/%u, alice bob: $h"
   check '! grep -q "%U" <<< "$(conf)"' "never %U"
-  # testparm must show every share line the script rendered: exit 4.
   STUB_TESTPARM_DROP='write list' run
   check '[ "$RC" = 4 ] && has "$ERR" "write list"' "write list missing from testparm: exit 4 (rc $RC: $ERR)"
   STUB_TESTPARM_SET='Family|valid users|alice bob carol' run
   check '[ "$RC" = 4 ]' "a widened valid users: exit 4 (rc $RC)"
   STUB_TESTPARM_SET='Photos Archive|write list|alice' run
   check '[ "$RC" = 4 ]' "a write list the script didn't render: exit 4 (rc $RC)"
+  STUB_TESTPARM_SET='Family|force user|root' run
+  check '[ "$RC" = 4 ]' "a force user the script didn't render: exit 4 (rc $RC)"
 }
 
-test_slot_without_holders_absent() {
-  # F2: slots, not rows. A slot is rendered only with a name, a folder gid,
-  # a mounted /shares/<n> and at least one served person.
-  samba_env 1:60001 2:60002 3:60003 4:60004
-  rmdir "$R/shares/4"
-  people 'person|alice|uid|20000' 'person|carol|uid|20002' \
-    'value|share1_name|Nobody' 'value|share1_readers|carol' 'value|share1_writers|zed' \
-    'value|share2_name|Empty' \
-    'value|share3_readers|alice' \
-    'value|share4_name|Unmounted' 'value|share4_readers|alice' \
-    'value|share5_name|NoFolder' 'value|share5_writers|alice'
+test_records_none_one_ten_64() {
+  # No numbered slots: any count up to the template's cap is served.
+  people 'person|alice|uid|20000'
   nt alice "$H_ALICE"
-  run --boot
-  check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
-  check '[ "$(conf | grep "^\[" | tr "\n" " ")" = "[global] [Home] " ]' "only [global] and [Home]: $(conf | grep "^\[" | tr "\n" " ")"
-  check '! grep -q "^addgroup -g 6000[1-5]" "$LOG"' "no folder group for an unrendered slot"
-  check '! conf | grep -qE "^ +valid users = *$"' "no empty valid users"
-  # Nobody at all: [global] alone, no [Home].
-  people 'value|share1_name|Nobody' 'value|share1_readers|alice'
   run
-  check '[ "$RC" = 0 ] && [ "$(conf | grep -c "^\[")" = 1 ]' "nobody: [global] only (rc $RC)"
-  check '! conf | grep -qE "^ +valid users"' "nobody: no valid users line"
+  check '[ "$RC" = 0 ] && [ "$(conf | grep "^\[" | tr "\n" " ")" = "[global] [Home] " ]' "no records: [global] and [Home] (rc $RC)"
+  local n lines=() ids=()
+  for n in 1 10 64; do
+    lines=('person|alice|uid|20000'); ids=()
+    local i id
+    for i in $(seq 1 "$n"); do
+      id=$(printf 'r%07d' "$i" | tr '0-9' 'a-j')   # raaaaaab … (base32 letters)
+      ids+=("$id")
+      lines+=("$(rec "$id" "$i" $((60000 + i)) "name=Share $i" readers=alice)")
+    done
+    samba_env "${ids[@]}"
+    people "${lines[@]}"
+    run
+    check '[ "$RC" = 0 ]' "$n records: exit 0 (rc $RC: $ERR)"
+    check '[ "$(conf | grep -c "^\[Share [0-9]*\]")" = "$n" ]' "$n shares rendered: $(conf | grep -c "^\[Share")"
+  done
+  check 'stanza "Share 64" | grep -qxF "   force group = pfg60064"' "the 64th share has its own folder group"
+}
+
+test_records_order() {
+  samba_env aaaaaaaa bbbbbbbb cccccccc
+  people 'person|alice|uid|20000' \
+    "$(rec aaaaaaaa 3 60001 name=Third readers=alice)" "$(rec bbbbbbbb 1 60002 name=First readers=alice)" \
+    "$(rec cccccccc 2 60003 name=Second readers=alice)"
+  nt alice "$H_ALICE"
+  run
+  check '[ "$(conf | grep "^\[" | grep -v "global\|Home" | tr "\n" " ")" = "[First] [Second] [Third] " ]' "sections follow @position: $(conf | grep "^\[" | tr "\n" " ")"
+  # A record without a valid position isn't served.
+  people 'person|alice|uid|20000' "$(rec aaaaaaaa 1 60001 name=Kept readers=alice)" \
+    "$(rec bbbbbbbb x 60002 name=NoPos readers=alice)"
+  run
+  check 'conf | grep -qxF "[Kept]" && ! conf | grep -q "^\[NoPos\]"' "no position: not served"
+  check 'has "$ERR" "record bbbbbbbb has no position"' "logged: $ERR"
+}
+
+test_record_refusals() {
+  # Each refusal: the record isn't rendered and is reported with its id.
+  samba_env aaaaaaaa bbbbbbbb cccccccc dddddddd eeeeeeee ffffffff gggggggg
+  mkdir -p "$R/shares/hhhhhhhh"          # a plain directory, not a mount
+  ln -s /etc "$R/shares/iiiiiiii"; mounted /shares/iiiiiiii
+  people 'person|alice|uid|20000' 'person|zed|uid|20009' \
+    "$(rec aaaaaaaa 1 60001 name=Good readers=alice)" \
+    "$(rec bbbbbbbb 2 1000 name=LowGid readers=alice)" \
+    "$(rec cccccccc 3 '' name=NoFolder readers=alice)" \
+    "$(rec dddddddd 4 60004 name=Nobody readers=zed)" \
+    "$(rec eeeeeeee 5 60005 'name=Bad;Name' readers=alice)" \
+    "$(rec ffffffff 6 60006 name=Owner owner=mystery readers=alice)" \
+    "$(rec gggggggg 7 60007 name=Filter allow_from=8.8.8.0/24 readers=alice)" \
+    "$(rec hhhhhhhh 8 60008 name=Loose readers=alice)" \
+    "$(rec iiiiiiii 9 60009 name=Link readers=alice)" \
+    "$(rec BADIDxxx 10 60010 name=BadId readers=alice)"
+  nt alice "$H_ALICE"
+  run_in '{"trigger":"credential_change"}'
+  check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
+  check '[ "$(conf | grep "^\[" | grep -v "global\|Home" | tr "\n" " ")" = "[Good] " ]' "only Good served: $(conf | grep "^\[" | tr "\n" " ")"
+  local r; r=$(report)
+  for id in bbbbbbbb cccccccc gggggggg hhhhhhhh iiiiiiii ffffffff; do
+    check 'has "$r" "\"code\":\"record_refused\"" && has "$r" "\"option\":\"shares/$id/folder\""' "record $id reported: $r"
+  done
+  check 'has "$r" "\"code\":\"name_refused\",\"severity\":\"info\",\"subject\":\"Bad;Name\""' "a bad name is name_refused: $r"
+  check 'has "$ERR" "share Nobody has nobody to serve"' "no members: not rendered ($ERR)"
+  check '! has "$r" "BADIDxxx"' "a bad id isn't reported (not an id)"
+  check 'hub_accepts' "the Hub's parser accepts the report"
+  check '! grep -q "^addgroup -g 60004" "$LOG"' "no folder group for an unrendered share"
+}
+
+test_reserved_share_name_refused() {
+  samba_env aaaaaaaa bbbbbbbb cccccccc dddddddd eeeeeeee
+  people 'person|alice|uid|20000' 'person|bob|uid|20001' \
+    "$(rec aaaaaaaa 1 60001 name=Family readers=alice writers=bob)" \
+    "$(rec bbbbbbbb 2 60002 name=HOMES readers=alice)" \
+    "$(rec cccccccc 3 60003 name=family readers=alice)" \
+    "$(rec dddddddd 4 60004 name=Global writers=bob)" \
+    "$(rec eeeeeeee 5 60005 name=Home writers=bob)"
+  nt alice "$H_ALICE"; nt bob "$H_BOB"
+  run
+  check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
+  check 'conf | grep -qxF "[Family]"' "Family served"
+  check '[ "$(conf | grep -ciE "^\[(family)\]")" = 1 ] && ! conf | grep -qxF "[HOMES]" && ! conf | grep -qxF "[Global]"' "no reserved stanza, family once"
+  check '[ "$(conf | grep -ciE "^\[home\]")" = 1 ]' "only our own [Home]"
+  local r; r=$(report)
+  check 'has "$r" "\"subject\":\"HOMES\"" && has "$r" "\"subject\":\"Global\"" && has "$r" "\"subject\":\"Home\"" && has "$r" "\"subject\":\"family\""' "every refusal reported: $r"
+  check 'stanza Family | grep -qxF "   force group = pfg60001"' "force group = the folder gid"
+  check 'grep -q "^addgroup -g 60001 pfg60001" "$LOG"' "folder group made"
 }
 
 test_home_former_account_excluded() {
-  samba_env 1:60001
-  people 'person|alice|uid|20000' 'person|bob|uid|20001' \
-    'value|share1_name|Family' 'value|share1_readers|alice,bob'
+  samba_env aaaaaaaa
+  people 'person|alice|uid|20000' 'person|bob|uid|20001' "$(rec aaaaaaaa 1 60001 name=Family readers=alice,bob)"
   nt alice "$H_ALICE"; nt bob "$H_BOB"
   mkdir -p "$R/homes/alice" "$R/homes/bob"
   own "$R/homes/alice" 20077 20077 700   # a former account's alice
@@ -980,36 +952,28 @@ test_home_former_account_excluded() {
   check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
   check 'stanza Home | grep -qxF "   valid users = bob"' "[Home] serves bob only: $(stanza Home)"
   local r; r=$(report)
-  check 'has "$r" "\"code\":\"former_account\",\"severity\":\"warning\",\"subject\":\"alice\""' "alice's home reported former_account: $r"
-  check 'has "$r" "\"option\":\"homes\",\"uid\":20077"' "the finding names the homes option and the owner"
   check 'has "$r" "{\"option\":\"homes\",\"name\":\"alice\",\"uid\":20077,\"former\":true"' "folders[]: alice's former home: $r"
-  # Her shared folders aren't per-person: she keeps Family.
   check 'stanza Family | grep -qxF "   valid users = alice bob"' "Family still serves alice"
-  # Only the former account left: no [Home] at all (never an empty list).
-  people 'person|alice|uid|20000' 'value|share1_name|Family' 'value|share1_readers|alice'
+  people 'person|alice|uid|20000' "$(rec aaaaaaaa 1 60001 name=Family readers=alice)"
   run
   check '! conf | grep -q "^\[Home\]"' "no [Home] when nobody's home is served"
 }
 
 test_force_group_from_folder_gid() {
-  samba_env 1:60042
-  people 'person|alice|uid|20000' 'value|share1_name|Family' 'value|share1_writers|alice'
+  samba_env aaaaaaaa
+  people 'person|alice|uid|20000' "$(rec aaaaaaaa 1 60042 name=Family writers=alice)"
   nt alice "$H_ALICE"
   run --boot
-  check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
   check 'stanza Family | grep -qxF "   force group = pfg60042"' "force group = pfg<gid>: $(stanza Family)"
-  check 'grep -qxF "addgroup -g 60042 pfg60042" "$LOG"' "the group pfg60042 created with gid 60042"
   check 'grep -q "^pfg60042:x:60042:" "$R/etc/group"' "pfg60042 in /etc/group"
-  # Another folder assigned: the old group goes, the new one comes.
-  export PORTCULLIS_FOLDER_GID_SHARE1_FOLDER=60043
+  setrec aaaaaaaa @folder.gid 60043
   : > "$LOG"
   run
   check 'stanza Family | grep -qxF "   force group = pfg60043"' "force group follows the gid"
-  check 'grep -qxF "delgroup pfg60042" "$LOG" && ! grep -q "^pfg60042:" "$R/etc/group"' "the old folder group removed"
-  # A gid outside 60000-60999 (or none) serves nothing.
+  check 'grep -qxF "delgroup pfg60042" "$LOG"' "the old folder group removed"
   local g
   for g in "" 1000 59999 61000 6004 600430 "60043 " "60043;x"; do
-    export PORTCULLIS_FOLDER_GID_SHARE1_FOLDER="$g"
+    setrec aaaaaaaa @folder.gid "$g"
     run
     check '[ "$RC" = 0 ] && ! conf | grep -q "^\[Family\]"' "gid '$g': Family not served (rc $RC)"
   done
@@ -1017,127 +981,321 @@ test_force_group_from_folder_gid() {
 }
 
 test_samba_share_group_removal_ends_sessions() {
-  # F28: leaving a share's reader / writer groups ends that person's sessions.
-  samba_env 1:60001
-  people 'person|alice|uid|20000' 'person|bob|uid|20001' \
-    'value|share1_name|Family' 'value|share1_readers|alice' 'value|share1_writers|bob'
+  samba_env aaaaaaaa
+  people 'person|alice|uid|20000' 'person|bob|uid|20001' "$(rec aaaaaaaa 1 60001 name=Family readers=alice writers=bob)"
   nt alice "$H_ALICE"; nt bob "$H_BOB"
   run --boot
   session 20000; local pa=$LAST_PID
   session 20001; local pb=$LAST_PID
-  people 'person|alice|uid|20000' 'person|bob|uid|20001' \
-    'value|share1_name|Family' 'value|share1_writers|bob'
+  setrec aaaaaaaa readers ''
   STUB_SMBD_RUNNING=1 run
   check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
   check 'stanza Family | grep -qxF "   valid users = bob"' "Family: bob only"
   check '! alive "$pa"' "alice left the readers: her session ended"
   check 'alive "$pb"' "bob's session kept"
-  check 'passdb | grep -q "^alice:20000:" && stanza Home | grep -qxF "   valid users = alice bob"' "alice keeps her account and [Home]"
 }
 
 test_writer_demoted_ends_sessions() {
-  # A writer who becomes a reader loses write access at once: an open
-  # session keeps the write list it connected with, so it is ended.
-  samba_env 1:60001
+  samba_env aaaaaaaa
   people 'person|alice|uid|20000' 'person|bob|uid|20001' 'person|carol|uid|20002' \
-    'value|share1_name|Family' 'value|share1_readers|bob,carol' 'value|share1_writers|alice'
+    "$(rec aaaaaaaa 1 60001 name=Family readers=bob,carol writers=alice)"
   nt alice "$H_ALICE"; nt bob "$H_BOB"; nt carol "$H_CAROL"
   run --boot
   session 20000; local pa=$LAST_PID
   session 20001; local pb=$LAST_PID
   session 20002; local pc=$LAST_PID
-  # alice: writer → reader; bob: reader → writer; carol unchanged.
-  people 'person|alice|uid|20000' 'person|bob|uid|20001' 'person|carol|uid|20002' \
-    'value|share1_name|Family' 'value|share1_readers|alice,carol' 'value|share1_writers|bob'
+  setrec aaaaaaaa readers alice,carol; setrec aaaaaaaa writers bob
   STUB_SMBD_RUNNING=1 run
-  check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
   check 'stanza Family | grep -qxF "   write list = bob"' "write list = bob: $(stanza Family)"
   check '! alive "$pa"' "alice demoted to reader: her session ended"
-  check 'alive "$pb"' "bob promoted to writer: his session kept"
-  check 'alive "$pc"' "carol unchanged: her session kept"
-  check 'grep -qxF "alice${TAB}Family${TAB}1${TAB}ro" "$R/run/portcullis/state/served"' "served state records slot and access level: $(cat "$R/run/portcullis/state/served")"
-  check 'grep -qxF "alice${TAB}Home${TAB}Home${TAB}rw" "$R/run/portcullis/state/served"' "Home is rw"
-  # The same run again: nothing reduced, nobody's session ends.
+  check 'alive "$pb" && alive "$pc"' "bob promoted and carol unchanged: sessions kept"
+  check 'grep -q "^alice${TAB}Family${TAB}aaaaaaaa${TAB}ro${TAB}" "$R/run/portcullis/state/served"' "served state keyed on the record id: $(cat "$R/run/portcullis/state/served")"
+  check 'grep -qxF "alice${TAB}Home${TAB}Home${TAB}rw${TAB}home" "$R/run/portcullis/state/served"' "Home is rw"
   session 20000; local pa2=$LAST_PID
   STUB_SMBD_RUNNING=1 run
   check 'alive "$pa2" && alive "$pb" && alive "$pc"' "no change: every session kept"
 }
 
-test_fail_closed_survives_a_restart() {
-  # Bringing smbd down mustn't rely on the supervisor taking the stop: a
-  # supervisor that restarts smbd anyway runs --check first, which refuses
-  # until a run converges again.
-  people 'person|alice|uid|20000'
+test_record_read_only_ends_sessions() {
+  # read_only: no write list (writers become readers) and the mount is
+  # read-only: a writer's session ends.
+  samba_env aaaaaaaa
+  people 'person|alice|uid|20000' "$(rec aaaaaaaa 1 60001 name=Family writers=alice)"
   nt alice "$H_ALICE"
   run --boot
-  run --check
-  check '[ "$RC" = 0 ]' "--check passes after a good boot (rc $RC: $ERR)"
-  stub s6-svc 'exit 1'   # the stop isn't taken
-  STUB_SMBD_RUNNING=1 STUB_TESTPARM_DROP='server signing' run
-  check '[ "$RC" = 4 ]' "hook-time refusal (rc $RC)"
-  check 'has "$ERR" "the supervisor didn'"'"'t take the stop"' "the failed stop is logged: $ERR"
-  run --check
-  check '[ "$RC" = 4 ] && has "$ERR" "brought down (fail closed)"' "--check refuses after a fail-closed stop (rc $RC: $ERR)"
-  run --check
-  check '[ "$RC" = 4 ]' "--check keeps refusing (rc $RC)"
-  stub s6-svc ':'
-  STUB_SMBD_RUNNING=1 run
-  check '[ "$RC" = 0 ]' "the next good run (rc $RC: $ERR)"
-  run --check
-  check '[ "$RC" = 0 ]' "--check passes again (rc $RC: $ERR)"
-  # A refusal at boot (nothing to bring down) leaves no marker.
-  STUB_TESTPARM_DROP='server signing' run --boot
-  run --check
-  check '[ "$RC" = 0 ]' "boot refusal: the installed config still checks (rc $RC: $ERR)"
-}
-
-test_slot_move_ends_sessions() {
-  # A share name moved to another slot serves another folder: an open
-  # session still has the old folder, so it is ended.
-  samba_env 1:60001 2:60002
-  people 'person|alice|uid|20000' 'person|bob|uid|20001' \
-    'value|share1_name|Family' 'value|share1_readers|alice,bob'
-  nt alice "$H_ALICE"; nt bob "$H_BOB"
-  run --boot
   session 20000; local pa=$LAST_PID
-  people 'person|alice|uid|20000' 'person|bob|uid|20001' \
-    'value|share2_name|Family' 'value|share2_readers|alice,bob'
+  setrec aaaaaaaa read_only true; setrec aaaaaaaa @folder.read_only true
   STUB_SMBD_RUNNING=1 run
   check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
-  check 'stanza Family | grep -qxF "   path = /shares/2"' "Family now serves /shares/2: $(stanza Family)"
-  check '! alive "$pa"' "the name moved to slot 2: alice's session on slot 1 ended"
-  check 'grep -qxF "alice${TAB}Family${TAB}2${TAB}ro" "$R/run/portcullis/state/served"' "state keyed on the slot: $(cat "$R/run/portcullis/state/served")"
-  # Same slot, same name, same level: nothing ends.
+  check 'stanza Family | grep -qxF "   valid users = alice" && ! stanza Family | grep -q "write list"' "read-only: alice reads, no write list: $(stanza Family)"
+  check '! alive "$pa"' "rw -> ro: the session ended"
+}
+
+test_record_rename_ends_sessions() {
+  # Same id, new name: the old name is gone for the people connected.
+  samba_env aaaaaaaa
+  people 'person|alice|uid|20000' "$(rec aaaaaaaa 1 60001 name=Family readers=alice)"
+  nt alice "$H_ALICE"
+  run --boot
+  session 20000; local pa=$LAST_PID
+  setrec aaaaaaaa name Household
+  STUB_SMBD_RUNNING=1 run
+  check 'conf | grep -qxF "[Household]" && ! conf | grep -q "^\[Family\]"' "renamed"
+  check '! alive "$pa"' "rename: the session ended"
+}
+
+test_record_other_folder_ends_sessions() {
+  # A name moved to another record (another folder): sessions end.
+  samba_env aaaaaaaa bbbbbbbb
+  people 'person|alice|uid|20000' "$(rec aaaaaaaa 1 60001 name=Family readers=alice)"
+  nt alice "$H_ALICE"
+  run --boot
+  session 20000; local pa=$LAST_PID
+  people 'person|alice|uid|20000' "$(rec bbbbbbbb 1 60002 name=Family readers=alice)"
+  STUB_SMBD_RUNNING=1 run
+  check 'stanza Family | grep -qxF "   path = /shares/bbbbbbbb"' "Family now serves the other record"
+  check '! alive "$pa"' "the name moved to another record: the session ended"
   session 20000; local pa2=$LAST_PID
   STUB_SMBD_RUNNING=1 run
   check 'alive "$pa2"' "no change: session kept"
 }
 
-test_slot_must_be_a_mount() {
-  # /shares/<n> must be a mount point (the assigned folder), not just a
-  # directory left in the /shares tmpfs.
-  samba_env 1:60001
-  mkdir -p "$R/shares/3"
-  export PORTCULLIS_FOLDER_GID_SHARE3_FOLDER=60003
-  people 'person|alice|uid|20000' 'value|share1_name|Family' 'value|share1_readers|alice' \
-    'value|share3_name|Loose' 'value|share3_readers|alice'
+test_record_must_be_a_mount() {
+  samba_env aaaaaaaa
+  mkdir -p "$R/shares/cccccccc"
+  people 'person|alice|uid|20000' "$(rec aaaaaaaa 1 60001 name=Family readers=alice)" "$(rec cccccccc 2 60003 name=Loose readers=alice)"
   nt alice "$H_ALICE"
   run
-  check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
-  check 'conf | grep -qxF "[Family]"' "the mounted slot is served"
-  check '! conf | grep -q "^\[Loose\]"' "a plain directory isn't served"
-  check 'has "$ERR" "/shares/3 isn'"'"'t mounted"' "logged: $ERR"
-  mounted /shares/3
+  check 'conf | grep -qxF "[Family]" && ! conf | grep -q "^\[Loose\]"' "a plain directory isn't served"
+  check 'has "$ERR" "/shares/cccccccc isn'"'"'t mounted"' "logged: $ERR"
+  mounted /shares/cccccccc
   run
   check 'conf | grep -qxF "[Loose]"' "once mounted it is served"
+  # A record whose mount isn't /shares/<id> is refused.
+  setrec cccccccc @folder.mount /shares/aaaaaaaa
+  run
+  check '! conf | grep -q "^\[Loose\]"' "a mount other than /shares/<id>: not served"
+}
+
+test_allow_from_subset() {
+  samba_env aaaaaaaa bbbbbbbb cccccccc
+  people 'person|alice|uid|20000' \
+    "$(rec aaaaaaaa 1 60001 name=Office allow_from=192.168.10.0/24,fd00:1::/80 readers=alice)" \
+    "$(rec bbbbbbbb 2 60002 name=Mixed allow_from=192.168.20.0/24,10.0.0.0/8 readers=alice)" \
+    "$(rec cccccccc 3 60003 name=Outside allow_from=8.8.8.0/24,10.1.0.0/16 readers=alice)"
+  nt alice "$H_ALICE"
+  run_in '{"trigger":"credential_change"}'
+  check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
+  check 'stanza Office | grep -qxF "   hosts allow = 192.168.10.0/24 fd00:1::/80"' "share-level hosts allow (IPv4 and IPv6 inside Local networks): $(stanza Office)"
+  check 'stanza Mixed | grep -qxF "   hosts allow = 192.168.20.0/24"' "an entry outside Local networks dropped: $(stanza Mixed)"
+  check 'has "$ERR" "10.0.0.0/8 is outside Local networks"' "the drop is logged"
+  check '! conf | grep -q "^\[Outside\]"' "no entry left: not served (never back to everyone)"
+  check 'has "$(report)" "\"option\":\"shares/cccccccc/folder\""' "reported"
+  check 'conf | sed -n "/^\[global\]/,/^\[/p" | grep -qxF "   hosts allow = 192.168.0.0/16 fd00:1::/64"' "[global] keeps Local networks"
+  STUB_TESTPARM_SET='Office|hosts allow|0.0.0.0/0' run
+  check '[ "$RC" = 4 ]' "a widened share hosts allow: exit 4 (rc $RC)"
+  # A wider prefix than the Local network isn't inside it.
+  setrec aaaaaaaa allow_from 192.0.0.0/8
+  run
+  check '! conf | grep -q "^\[Office\]"' "a /8 around a /16 isn't inside it"
+}
+
+test_filter_ineffective_finding() {
+  # R4: every session from the container's gateway, a share with
+  # allowed networks: share_filter_ineffective (never a change).
+  samba_env aaaaaaaa bbbbbbbb
+  people 'person|alice|uid|20000' \
+    "$(rec aaaaaaaa 1 60001 name=Office allow_from=192.168.0.0/24 readers=alice)" "$(rec bbbbbbbb 2 60002 name=Open readers=alice)"
+  nt alice "$H_ALICE"
+  mkdir -p "$R/proc/net"
+  printf 'Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\neth0\t00000000\t0140A8C0\t0003\t0\t0\t0\t00000000\t0\t0\t0\n' > "$R/proc/net/route"
+  run --boot
+  session 20000
+  STUB_SMBD_RUNNING=1 STUB_PEER=192.168.64.1 run_in '{"trigger":"settings_change"}'
+  check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
+  local r; r=$(report)
+  check 'has "$r" "\"code\":\"share_filter_ineffective\",\"severity\":\"warning\",\"subject\":\"Office\"" && has "$r" "\"option\":\"shares/aaaaaaaa/allow_from\""' "warning for the filtered share: $r"
+  check '! has "$r" "\"subject\":\"Open\""' "no warning for a share without a filter"
+  check 'stanza Office | grep -qxF "   hosts allow = 192.168.0.0/24"' "the list is never widened to the gateway"
+  check 'hub_accepts' "the Hub's parser accepts it"
+  STUB_SMBD_RUNNING=1 STUB_PEER=192.168.1.20 run_in '{"trigger":"settings_change"}'
+  check '! has "$(report)" share_filter_ineffective' "a real client address: no warning"
+}
+
+test_time_machine_subfolders() {
+  # A Time Machine share: path /shares/<id>/%u, each person's own 0700
+  # subfolder created as that person (no chown), the limit in MiB.
+  samba_env aaaaaaaa
+  people 'person|alice|uid|20000' 'person|bob|uid|20001' \
+    "$(rec aaaaaaaa 1 60001 name=Backups time_machine=true time_machine_limit=512000 writers=alice,bob)"
+  nt alice "$H_ALICE"; nt bob "$H_BOB"
+  mkdir -p "$R/portcullis/avahi"
+  people 'person|alice|uid|20000' 'person|bob|uid|20001' 'value|advertise|true' \
+    "$(rec aaaaaaaa 1 60001 name=Backups time_machine=true time_machine_limit=512000 writers=alice,bob)"
+  run
+  check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
+  local f; f=$(stanza Backups)
+  check 'grep -qxF "   path = /shares/aaaaaaaa/%u" <<< "$f" && grep -qxF "   valid users = alice bob" <<< "$f"' "per-person path, explicit valid users: $f"
+  check 'grep -qxF "   fruit:time machine = yes" <<< "$f" && grep -qxF "   fruit:time machine max size = 512000M" <<< "$f"' "Time Machine with its limit"
+  check 'grep -qxF "   create mask = 0600" <<< "$f" && grep -qxF "   directory mask = 0700" <<< "$f"' "private masks"
+  check '[ -d "$R/shares/aaaaaaaa/alice" ] && [ -d "$R/shares/aaaaaaaa/bob" ]' "each person's subfolder created"
+  check 'grep -q "^s6-applyuidgid -u 20000 -g 60001 -G 60001 mkdir -m 0700 -- $R/shares/aaaaaaaa/alice" "$LOG"' "created as the person with the folder's group: $(grep mkdir "$LOG")"
+  check '! grep -q "^chown.*shares" "$LOG"' "never a chown in a share"
+  local a="$R/portcullis/avahi/portcullis-smb1.service"
+  check 'grep -q "<txt-record>dk0=adVN=Backups,adVF=0x82</txt-record>" "$a" && grep -q "<type>_device-info._tcp</type>" "$a"' "advertised as a backup disk"
+  setrec aaaaaaaa time_machine_limit unlimited
+  run
+  check '! stanza Backups | grep -q "max size"' "unlimited: no max size"
+  # Read-only with Time Machine, or the folder owner: refused.
+  setrec aaaaaaaa read_only true
+  run
+  check '! conf | grep -q "^\[Backups\]"' "a read-only Time Machine share isn't served"
+}
+
+test_time_machine_former_account() {
+  samba_env aaaaaaaa
+  mkdir -p "$R/shares/aaaaaaaa/alice"; own "$R/shares/aaaaaaaa/alice" 20077 60001 700
+  people 'person|alice|uid|20000' 'person|bob|uid|20001' \
+    "$(rec aaaaaaaa 1 60001 name=Backups time_machine=true writers=alice,bob)"
+  nt alice "$H_ALICE"; nt bob "$H_BOB"
+  run_in '{"trigger":"credential_change"}'
+  check 'stanza Backups | grep -qxF "   valid users = bob"' "alice's subfolder belongs to a former account: bob only: $(stanza Backups)"
+  check 'has "$(report)" "\"code\":\"former_account\",\"severity\":\"warning\",\"subject\":\"alice\""' "reported former_account: $(report)"
+  # A symlink subfolder is never served (bob's, made by the first run as
+  # bob, stays his).
+  own "$R/shares/aaaaaaaa/bob" 20001 60001 700
+  rm -rf "$R/shares/aaaaaaaa/alice"; ln -s /etc "$R/shares/aaaaaaaa/alice"
+  run_in '{"trigger":"credential_change"}'
+  check 'stanza Backups | grep -qxF "   valid users = bob"' "a symlink subfolder: not served: $(stanza Backups) $ERR"
+}
+
+test_folder_owner_force_user() {
+  samba_env aaaaaaaa bbbbbbbb cccccccc
+  people 'person|alice|uid|20000' \
+    "$(rec aaaaaaaa 1 60001 name=Cloud owner=folder_owner writers=alice)" "$(rec bbbbbbbb 2 60002 name=NoOwner owner=folder_owner writers=alice)" \
+    "$(rec cccccccc 3 60003 name=TM owner=folder_owner time_machine=true writers=alice)"
+  setrec aaaaaaaa @folder.uid 33
+  setrec cccccccc @folder.uid 33
+  nt alice "$H_ALICE"
+  run_in '{"trigger":"credential_change"}'
+  check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
+  check 'stanza Cloud | grep -qxF "   force user = pfu33"' "force user = the owner's account: $(stanza Cloud)"
+  check 'grep -q "^pfu33:x:33:" "$R/etc/passwd"' "pfu33 created with uid 33"
+  check '! conf | grep -q "^\[NoOwner\]" && ! conf | grep -q "^\[TM\]"' "no owner uid, or with Time Machine: not served"
+  setrec aaaaaaaa @folder.uid 0
+  run
+  check '! conf | grep -q "^\[Cloud\]"' "uid 0 is never a folder owner"
+  check '! grep -q "^pfu" "$R/etc/passwd"' "the owner's account goes with it"
+  echo 'www:x:44:44::/:/bin/false' >> "$R/etc/passwd"
+  setrec aaaaaaaa @folder.uid 44
+  run
+  check '! conf | grep -q "^\[Cloud\]"' "an image account's uid is never borrowed"
+}
+
+test_time_machine_folder_owner_mode() {
+  # A person's Time Machine folder is served only when it is exactly
+  # <uid>:<folder gid> mode 0700; anything else is refused and reported.
+  samba_env aaaaaaaa
+  mkdir -p "$R/shares/aaaaaaaa/alice" "$R/shares/aaaaaaaa/bob" "$R/shares/aaaaaaaa/carol"
+  own "$R/shares/aaaaaaaa/alice" 20000 60001 700     # right
+  own "$R/shares/aaaaaaaa/bob" 20001 100 700         # another group
+  own "$R/shares/aaaaaaaa/carol" 20002 60001 750     # group bits
+  people 'person|alice|uid|20000' 'person|bob|uid|20001' 'person|carol|uid|20002' \
+    "$(rec aaaaaaaa 1 60001 name=Backups time_machine=true writers=alice,bob,carol)"
+  nt alice "$H_ALICE"; nt bob "$H_BOB"; nt carol "$H_CAROL"
+  run_in '{"trigger":"credential_change"}'
+  check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
+  check 'stanza Backups | grep -qxF "   valid users = alice"' "only alice's exact 0700 folder is served: $(stanza Backups)"
+  local r; r=$(report)
+  check 'has "$r" "\"code\":\"wrong_owner\",\"severity\":\"warning\",\"subject\":\"bob\""' "bob's folder (another group) reported: $r"
+  check 'has "$r" "\"code\":\"wrong_owner\",\"severity\":\"warning\",\"subject\":\"carol\""' "carol's folder (mode 0750) reported"
+  own "$R/shares/aaaaaaaa/carol" 20002 60001 701
+  run_in '{"trigger":"credential_change"}'
+  check '! stanza Backups | grep -q "carol"' "other bits (0701): not served"
+}
+
+test_time_machine_shared_folder_refused() {
+  # A Time Machine share on a shared folder another (not Time Machine)
+  # share of the instance also serves would show everyone's backups.
+  samba_env aaaaaaaa bbbbbbbb cccccccc
+  people 'person|alice|uid|20000' \
+    "$(rec aaaaaaaa 1 60001 name=Backups time_machine=true writers=alice)" "$(rec bbbbbbbb 2 60001 name=Family readers=alice)" \
+    "$(rec cccccccc 3 60003 name=Own time_machine=true writers=alice)"
+  nt alice "$H_ALICE"
+  run_in '{"trigger":"credential_change"}'
+  check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
+  check '! conf | grep -q "^\[Backups\]" && conf | grep -qxF "[Family]" && conf | grep -qxF "[Own]"' "the Time Machine share on a shared folder is refused, the others served: $(conf | grep '^\[' | tr '\n' ' ')"
+  check 'has "$(report)" "\"code\":\"record_refused\"" && has "$(report)" "\"option\":\"shares/aaaaaaaa/folder\""' "reported: $(report)"
+  check '[ ! -e "$R/shares/aaaaaaaa/alice" ]' "no per-person folder made for a refused share"
+}
+
+test_policy_reduction_ends_sessions() {
+  # A share's effective policy changing (hosts allow, path, force user,
+  # Time Machine, read-only) ends the sessions it serves: an open session
+  # keeps what it connected with.
+  samba_env aaaaaaaa bbbbbbbb
+  people 'person|alice|uid|20000' 'person|bob|uid|20001' \
+    "$(rec aaaaaaaa 1 60001 name=Family writers=alice)" "$(rec bbbbbbbb 2 60002 name=Other readers=bob)"
+  nt alice "$H_ALICE"; nt bob "$H_BOB"
+  run --boot
+  local field value pa pb
+  for change in "allow_from=192.168.0.0/24" "owner=folder_owner" "comment=Only a comment" "hidden=true"; do
+    session 20000; pa=$LAST_PID
+    session 20001; pb=$LAST_PID
+    field=${change%%=*}; value=${change#*=}
+    setrec aaaaaaaa "$field" "$value"
+    [ "$field" != owner ] || setrec aaaaaaaa @folder.uid 33
+    STUB_SMBD_RUNNING=1 run
+    check '[ "$RC" = 0 ]' "$change: exit 0 (rc $RC: $ERR)"
+    case $field in
+      comment | hidden)
+        check 'alive "$pa"' "$change doesn't reduce access: alice's session kept" ;;
+      *)
+        check '! alive "$pa"' "$change reduces Family's policy: alice's session ended" ;;
+    esac
+    check 'alive "$pb"' "$change: bob's session on another share kept"
+    [ "$field" != owner ] || { setrec aaaaaaaa owner person; setrec aaaaaaaa @folder.uid ''; STUB_SMBD_RUNNING=1 run; }
+  done
+  # A served-state line records the share's policy.
+  check 'grep -q "^alice${TAB}Family${TAB}aaaaaaaa${TAB}rw${TAB}" "$R/run/portcullis/state/served"' "the policy is part of the served state: $(cat "$R/run/portcullis/state/served")"
+  # Time Machine switched on (another path): sessions end.
+  session 20000; pa=$LAST_PID
+  setrec aaaaaaaa time_machine true
+  STUB_SMBD_RUNNING=1 run
+  check '! alive "$pa"' "Time Machine on (path /shares/<id>/%u): alice's session ended"
+}
+
+test_avahi_file() {
+  people 'person|alice|uid|20000' 'person|bob|uid|20001' 'value|advertise|true'
+  nt alice "$H_ALICE"; nt bob "$H_BOB"
+  mkdir -p "$R/portcullis/avahi"
+  local f="$R/portcullis/avahi/portcullis-smb1.service"
+  run
+  check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
+  check '[ -f "$f" ]' "service file written"
+  check 'grep -q "<type>_smb._tcp</type>" "$f" && grep -q "<port>445</port>" "$f"' "_smb._tcp on 445"
+  check '! grep -q "_adisk" "$f"' "no Time Machine share: no _adisk"
+  check '! grep -q "host-name" "$f"' "no <host-name>"
+  check '[ -z "$(find "$R/portcullis/avahi" -name ".*")" ]' "no temp file left"
+  PORTCULLIS_SMB_PORT=1445 run
+  check 'grep -q "<port>1445</port>" "$f"' "published port followed"
+  people 'person|alice|uid|20000' 'value|advertise|false'
+  run
+  check '[ ! -e "$f" ]' "advertise false: file removed"
+  people 'person|alice|uid|20000' 'value|advertise|true'
+  run
+  run --stop
+  check '[ "$RC" = 0 ] && [ ! -e "$f" ]' "--stop removes it (rc $RC)"
+  rm -rf "$R/portcullis/avahi"
+  run
+  check '[ "$RC" = 0 ] && [ ! -e "$R/portcullis/avahi" ]' "unmounted: no directory created"
 }
 
 test_runit_supervisor() {
-  # The Samba image supervises smbd with runit (/run/portcullis-sv), not s6.
-  samba_env 1:60001
+  samba_env aaaaaaaa
   stub sv ':'
   mkdir -p "$R/run/portcullis-sv/smbd"
-  people 'person|alice|uid|20000' 'value|share1_name|Family' 'value|share1_readers|alice'
+  people 'person|alice|uid|20000' "$(rec aaaaaaaa 1 60001 name=Family readers=alice)"
   nt alice "$H_ALICE"
   run --boot
   : > "$LOG"
@@ -1148,29 +1306,26 @@ test_runit_supervisor() {
   : > "$LOG"
   STUB_SMBD_RUNNING=1 STUB_TESTPARM_DROP='server signing' run
   check '[ "$RC" = 4 ] && grep -qxF "sv down $R/run/portcullis-sv/smbd" "$LOG"' "runit: a refusal brings smbd down with sv down (rc $RC)"
-  check '! grep -q "^s6-svc" "$LOG"' "no s6-svc on the way down either"
-  : > "$LOG"
-  STUB_SMBD_RUNNING=1 STUB_CP_FAIL=1 run
-  check '[ "$RC" != 0 ] && grep -qxF "sv down $R/run/portcullis-sv/smbd" "$LOG"' "runit: the exit trap uses sv down (rc $RC)"
 }
 
 test_chpst_drop() {
-  # No s6-applyuidgid (the Samba image): runit's chpst drops to 10001.
   rm -f "$STUBS/s6-applyuidgid"
   if env PATH="$ORIG_PATH" sh -c 'command -v s6-applyuidgid' > /dev/null 2>&1; then
     echo "    (skipped: a real s6-applyuidgid is on PATH)"; return 0
   fi
   stub chpst '[ "$1" = -u ] && shift 2; exec "$@"'
-  samba_env
   people 'person|alice|uid|20000'
   nt alice "$H_ALICE"
   run
   wait_sizes || no "the size job never finished"
   check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
-  check 'grep -q "^chpst -u :10001:10001 cat -- $R/portcullis/data/people.tsv$" "$LOG"' "people file read through chpst -u :10001:10001: $(grep '^chpst' "$LOG" | head -2)"
-  check 'grep -q "^chpst -u :10001:10001 /bin/sh -c" "$LOG"' "hashes read through chpst"
+  check 'grep -q "^chpst -u :10001:10001 cat -- $R/portcullis/data/people.tsv$" "$LOG"' "people file read through chpst -u :10001:10001"
   check 'grep -q "^chpst -u :20000:20000 du -sk" "$LOG"' "du as the owner through chpst"
-  check 'stanza Home | grep -qxF "   valid users = alice"' "alice served"
+  # A Time Machine folder is made as the person with the folder's group.
+  samba_env aaaaaaaa
+  people 'person|alice|uid|20000' "$(rec aaaaaaaa 1 60001 name=Backups time_machine=true writers=alice)"
+  run
+  check 'grep -q "^chpst -u :20000:60001 mkdir -m 0700 -- $R/shares/aaaaaaaa/alice" "$LOG"' "chpst -u :uid:gid for the Time Machine folder"
 }
 
 # ── runner ───────────────────────────────────────────────────

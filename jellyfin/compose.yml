@@ -11,6 +11,11 @@ services:
       - jellyfin-config:/config
       - jellyfin-cache:/cache
       - ./certs/ca-bundle.crt:/etc/ssl/certs/ca-certificates.crt:ro
+    # The libraries (records): each folder is mounted by the Hub at
+    # /data/libraries/<id>; the base is a small tmpfs, so only assigned
+    # folders are there.
+    tmpfs:
+      - /data/libraries:mode=0755,size=64k
     networks:
       - default
       - portcullis-proxy

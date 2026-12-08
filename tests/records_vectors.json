@@ -1,0 +1,556 @@
+[
+ {
+  "name": "ok",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "",
+  "want": ""
+ },
+ {
+  "name": "ok with a path field",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: folder, label: Folder, type: path, required: true, target: {service: demo, mount: '/shares/{id}'}, folder: {access: write, runs_as: {uid: 1000, gid: 1000}}}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "    tmpfs:\n      - /shares:size=64k\n",
+  "env": [],
+  "key": "",
+  "want": ""
+ },
+ {
+  "name": "ok mount-only",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: folder, label: Folder, type: path, required: true, target: {service: demo, mount: '/shares/{id}'}, folder: {access: write, runs_as: {uid: 1000, gid: 1000}}}]}}\n",
+  "service": "    tmpfs:\n      - /shares:size=64k\n",
+  "env": [],
+  "key": "",
+  "want": ""
+ },
+ {
+  "name": "max_items required",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "needs max_items"
+ },
+ {
+  "name": "max_items too big",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 257, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "max_items 257 must be 1-256"
+ },
+ {
+  "name": "min_items above max",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 2, min_items: 3, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "min_items 3 must be 0-2"
+ },
+ {
+  "name": "no record",
+  "settings": "settings:\n  options:\n    - {key: shares, label: S, type: records, max_items: 2, delivery: [{file: {name: data}}]}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "needs record"
+ },
+ {
+  "name": "label too long",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx, title: name, fields: [{key: name, label: Name, type: string, required: true}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "record.label must be a single non-empty line of at most 32 characters"
+ },
+ {
+  "name": "no fields",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: []}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "a record needs at least one field"
+ },
+ {
+  "name": "field key",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: Name, label: N, type: string}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "record field Name: key must match"
+ },
+ {
+  "name": "field twice",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: name, label: Name, type: string, required: true}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "record field name: declared twice"
+ },
+ {
+  "name": "nested records",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: sub, label: S, type: records}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "can't be records (no nesting)"
+ },
+ {
+  "name": "person_secret field",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: pw, label: P, type: person_secret}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "can't be person_secret"
+ },
+ {
+  "name": "person_id field",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: uid, label: U, type: person_id}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "can't be person_id"
+ },
+ {
+  "name": "table refused",
+  "settings": "settings:\n  options:\n    - {key: rows, label: R, type: table}\n",
+  "service": "",
+  "env": [],
+  "key": "rows",
+  "want": "type table is template contract v2: use records"
+ },
+ {
+  "name": "scope on a field",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: q, label: Q, type: int, scope: person}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "scope is an option key, not a record field's"
+ },
+ {
+  "name": "delivery on a field",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: q, label: Q, type: int, delivery: [{file: {name: data}}]}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "delivery is an option key, not a record field's"
+ },
+ {
+  "name": "privileged on a field",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: q, label: Q, type: bool, privileged: true}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "privileged is an option key, not a record field's"
+ },
+ {
+  "name": "section on a field",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: q, label: Q, type: int, section: X}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "section is an option key, not a record field's"
+ },
+ {
+  "name": "required on the option",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], required: true, record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "a records option takes no required"
+ },
+ {
+  "name": "default on the option",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], default: [], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "a records option takes no default"
+ },
+ {
+  "name": "person scope",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], scope: person, record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "a records option must have scope instance"
+ },
+ {
+  "name": "env delivery",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{env: SHARES}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}]}}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "can't be delivered through env"
+ },
+ {
+  "name": "two deliveries",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}, {file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "exactly one data file or hook"
+ },
+ {
+  "name": "no delivery without mounts",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}]}}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "needs one file or hook delivery"
+ },
+ {
+  "name": "delivery field refused",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data, field: x}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "takes no field or render"
+ },
+ {
+  "name": "secret field into tsv",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: token, label: T, type: secret}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data, format: tsv}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "tsv: a secret field (token)"
+ },
+ {
+  "name": "secret field into json",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: token, label: T, type: secret}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "",
+  "want": ""
+ },
+ {
+  "name": "live needs a hook",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: hidden, label: H, type: bool, default: false, applies: live}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "applies: live means a hook applies it"
+ },
+ {
+  "name": "live with a hook file",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: hidden, label: H, type: bool, default: false, applies: live}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data, on_membership_change: hook}\nhooks:\n  - {name: sync, service: demo, command: [/bin/true], when: [start, settings_change, membership_change]}\n",
+  "service": "",
+  "env": [],
+  "key": "",
+  "want": ""
+ },
+ {
+  "name": "id once and last",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: folder, label: Folder, type: path, required: true, target: {service: demo, mount: '/shares/{id}/x'}, folder: {access: write, runs_as: {uid: 1000, gid: 1000}}}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "    tmpfs:\n      - /shares:size=64k\n",
+  "env": [],
+  "key": "shares",
+  "want": "must hold {id} exactly once, as its last segment"
+ },
+ {
+  "name": "id twice",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: folder, label: Folder, type: path, required: true, target: {service: demo, mount: '/{id}/{id}'}, folder: {access: write, runs_as: {uid: 1000, gid: 1000}}}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "    tmpfs:\n      - /shares:size=64k\n",
+  "env": [],
+  "key": "shares",
+  "want": "must hold {id} exactly once"
+ },
+ {
+  "name": "no id",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: folder, label: Folder, type: path, required: true, target: {service: demo, mount: /shares}, folder: {access: write, runs_as: {uid: 1000, gid: 1000}}}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "    tmpfs:\n      - /shares:size=64k\n",
+  "env": [],
+  "key": "shares",
+  "want": "must hold {id} exactly once"
+ },
+ {
+  "name": "base not a tmpfs",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: folder, label: Folder, type: path, required: true, target: {service: demo, mount: '/shares/{id}'}, folder: {access: write, runs_as: {uid: 1000, gid: 1000}}}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "/shares must be a tmpfs of service demo"
+ },
+ {
+  "name": "base overlaps a data file",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: folder, label: Folder, type: path, required: true, target: {service: demo, mount: '/portcullis/{id}'}, folder: {access: write, runs_as: {uid: 1000, gid: 1000}}}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "    tmpfs:\n      - /portcullis\n",
+  "env": [],
+  "key": "shares",
+  "want": "overlaps files[data]"
+ },
+ {
+  "name": "base overlaps an option",
+  "settings": "settings:\n  options:\n    - {key: media, label: M, type: path, target: {service: demo, mount: /shares/media}}\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: folder, label: Folder, type: path, required: true, target: {service: demo, mount: '/shares/{id}'}, folder: {access: write, runs_as: {uid: 1000, gid: 1000}}}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "    tmpfs:\n      - /shares:size=64k\n",
+  "env": [],
+  "key": "shares",
+  "want": "overlaps setting media's target"
+ },
+ {
+  "name": "path field not required",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: folder, label: Folder, type: path, target: {service: demo, mount: '/shares/{id}'}, folder: {access: write, runs_as: {uid: 1000, gid: 1000}}}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "    tmpfs:\n      - /shares:size=64k\n",
+  "env": [],
+  "key": "shares",
+  "want": "must be required: true"
+ },
+ {
+  "name": "read_only_from a bool",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: ro, label: RO, type: bool, default: false}, {key: folder, label: Folder, type: path, required: true, target: {service: demo, mount: '/shares/{id}'}, folder: {access: write, runs_as: {uid: 1000, gid: 1000}, read_only_from: ro}}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "    tmpfs:\n      - /shares:size=64k\n",
+  "env": [],
+  "key": "",
+  "want": ""
+ },
+ {
+  "name": "read_only_from not a bool",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: folder, label: Folder, type: path, required: true, target: {service: demo, mount: '/shares/{id}'}, folder: {access: write, runs_as: {uid: 1000, gid: 1000}, read_only_from: name}}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "    tmpfs:\n      - /shares:size=64k\n",
+  "env": [],
+  "key": "shares",
+  "want": "folder.read_only_from name must name a bool field of the record"
+ },
+ {
+  "name": "read_only_from on an option",
+  "settings": "settings:\n  options:\n    - {key: media, label: M, type: path, target: {service: demo, mount: /media}, folder: {access: write, runs_as: {uid: 1000, gid: 1000}, read_only_from: x}}\n",
+  "service": "",
+  "env": [],
+  "key": "media",
+  "want": "folder.read_only_from is for record fields only"
+ },
+ {
+  "name": "gid_env per record ok",
+  "settings": "settings:\n  options:\n    - {key: pgid, label: G, type: int, default: 1000, delivery: [{env: PGID}]}\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: folder, label: Folder, type: path, required: true, target: {service: demo, mount: '/shares/{id}'}, folder: {access: write, runs_as: {uid: 1000, gid_env: PGID}, joins_group: gid_env}}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "    tmpfs:\n      - /shares:size=64k\n",
+  "env": [
+   "PGID"
+  ],
+  "key": "",
+  "want": ""
+ },
+ {
+  "name": "must_own per record",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: folder, label: Folder, type: path, required: true, target: {service: demo, mount: '/shares/{id}'}, folder: {access: write, runs_as: {uid: 1000, gid: 1000}, must_own: true}}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "    tmpfs:\n      - /shares:size=64k\n",
+  "env": [],
+  "key": "shares",
+  "want": "must_own is not for record fields"
+ },
+ {
+  "name": "folder_only on a string",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: x, label: X, type: string, folder_only: true}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "folder_only is for path fields"
+ },
+ {
+  "name": "requires inside the record",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: a, label: A, type: string, requires: [name]}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "",
+  "want": ""
+ },
+ {
+  "name": "requires outside the record",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: a, label: A, type: string, requires: [other]}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "requires other: not a field of the record"
+ },
+ {
+  "name": "requires_any on the record",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, requires_any: [name], title: name, fields: [{key: name, label: Name, type: string, required: true}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "",
+  "want": ""
+ },
+ {
+  "name": "requires_any unknown",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, requires_any: [nope], title: name, fields: [{key: name, label: Name, type: string, required: true}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "record.requires_any: nope is not a field of the record"
+ },
+ {
+  "name": "requires_any on a field",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: a, label: A, type: string, requires_any: [name]}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "requires_any is an option key, not a record field's"
+ },
+ {
+  "name": "title not a string",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: N, type: int}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "record.title name must name a string or device field"
+ },
+ {
+  "name": "unique ok",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, unique: [{field: name, fold: case}], title: name, fields: [{key: name, label: Name, type: string, required: true}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "",
+  "want": ""
+ },
+ {
+  "name": "unique not a string",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, unique: [{field: n}], title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: n, label: N, type: int}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "record.unique: n must name a string field"
+ },
+ {
+  "name": "unique bad fold",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, unique: [{field: name, fold: upper}], title: name, fields: [{key: name, label: Name, type: string, required: true}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "fold \"upper\" must be case or none"
+ },
+ {
+  "name": "reserved on a string",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: N, type: string, reserved: [global, homes]}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "",
+  "want": ""
+ },
+ {
+  "name": "reserved on an int",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: n, label: N, type: int, reserved: [a]}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "reserved is not a constraint of type int"
+ },
+ {
+  "name": "render format refused",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: l, label: L, type: list, items: {type: string}, render: {format: json}}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "render.format is refused on a record field"
+ },
+ {
+  "name": "expand_members on a string",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: l, label: L, type: string, render: {expand_members: true}}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "render.expand_members is for group and groups fields"
+ },
+ {
+  "name": "expand_members ok",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: readers, label: R, type: groups, render: {expand_members: true}}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "",
+  "want": ""
+ },
+ {
+  "name": "expand_members on a hook",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{hook: sync}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: readers, label: R, type: groups, render: {expand_members: true}}]}}\nhooks:\n  - {name: sync, service: demo, command: [/bin/true], when: [start, settings_change]}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "needs the records' file delivery"
+ },
+ {
+  "name": "render on an option",
+  "settings": "settings:\n  options:\n    - {key: theme, label: T, type: string, render: {join: x}, delivery: [{file: {name: data}}]}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "theme",
+  "want": "render goes inside a delivery"
+ },
+ {
+  "name": "device ok",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, record: {label: Share, fields: [{key: device, label: D, type: device, required: true, target: {service: demo}, mode: ro}]}}\n",
+  "service": "",
+  "env": [],
+  "key": "",
+  "want": ""
+ },
+ {
+  "name": "device on an option",
+  "settings": "settings:\n  options:\n    - {key: disk, label: D, type: device, target: {service: demo}, mode: ro}\n",
+  "service": "",
+  "env": [],
+  "key": "disk",
+  "want": "type device is for record fields only"
+ },
+ {
+  "name": "device without mode",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, record: {label: Share, fields: [{key: device, label: D, type: device, target: {service: demo}}]}}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "a device field needs mode: ro or rw"
+ },
+ {
+  "name": "device with a mount",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, record: {label: Share, fields: [{key: device, label: D, type: device, target: {service: demo, mount: /dev/x}, mode: ro}]}}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "takes no mount"
+ },
+ {
+  "name": "device unknown service",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, record: {label: Share, fields: [{key: device, label: D, type: device, target: {service: nope}, mode: ro}]}}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "target service \"nope\" is not in compose.yml"
+ },
+ {
+  "name": "numbered option series",
+  "settings": "settings:\n  options:\n    - {key: disk1, label: D, type: string, delivery: [{file: {name: data}}]}\n    - {key: disk2, label: D, type: string, delivery: [{file: {name: data}}]}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "",
+  "want": "settings disk1 and disk2: a numbered series of settings"
+ },
+ {
+  "name": "numbered slot series",
+  "settings": "settings:\n  options:\n    - {key: share1_name, label: D, type: string, delivery: [{file: {name: data}}]}\n    - {key: share2_name, label: D, type: string, delivery: [{file: {name: data}}]}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "",
+  "want": "settings share1_name and share2_name: a numbered series of settings"
+ },
+ {
+  "name": "one numbered key is fine",
+  "settings": "settings:\n  options:\n    - {key: s3_bucket, label: D, type: string, delivery: [{file: {name: data}}]}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "",
+  "want": ""
+ },
+ {
+  "name": "numbered field series",
+  "settings": "settings:\n  options:\n    - {key: shares, label: Shares, type: records, max_items: 8, applies: restart, delivery: [{file: {name: data}}], record: {label: Share, title: name, fields: [{key: name, label: Name, type: string, required: true}, {key: a1, label: A, type: string}, {key: a2, label: A, type: string}]}}\nfiles:\n  - {name: data, service: demo, mount: /portcullis/data}\n",
+  "service": "",
+  "env": [],
+  "key": "shares",
+  "want": "record fields a1 and a2: a numbered series of settings"
+ },
+ {
+  "name": "indexed env gone",
+  "settings": "settings:\n  options:\n    - {key: disks, label: D, type: list, items: {type: string}, max_items: 2, delivery: [{env: 'DISK_{n}'}]}\n",
+  "service": "",
+  "env": [],
+  "key": "disks",
+  "want": "numbered env series are gone"
+ }
+]

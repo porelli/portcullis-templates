@@ -1,7 +1,8 @@
 #!/bin/sh
 # portcullis-sync: converge Samba to the Hub's desired state (contract
-# §13.17). One reviewed copy, byte-identical in the samba and timemachine
-# templates (tests/validate.py check_sync_copies); unit tests in
+# §13.17, §13.20): the per-person Home share and the shares records (as
+# many as the admin adds, each with its own folder, groups, read-only,
+# owner, Time Machine and IP filter). Unit tests in
 # tests/sync/test_portcullis_sync.sh.
 #
 #   portcullis-sync --boot   before smbd starts (the container's start)
@@ -12,19 +13,19 @@
 #                            detached; it holds no lock but its own)
 #
 # Inputs: /portcullis/data/people.tsv (the Hub's tsv people file, uid 10001,
-# 0640), /portcullis/secrets/<user>.nt (one NT hash per person, uid 10001,
-# 0600), env PORTCULLIS_FLAVOUR, PORTCULLIS_INSTANCE,
-# PORTCULLIS_LOCAL_NETWORKS, PORTCULLIS_SMB_PORT,
-# PORTCULLIS_USERNAME_PATTERN, PORTCULLIS_USERNAME_RESERVED, MIMIC_MODEL
-# (+ PORTCULLIS_FOLDER_GID_SHARE<n>_FOLDER for samba).
+# 0640; its "record shares <id> …" lines are the shares), /portcullis/
+# secrets/<user>.nt (one NT hash per person, uid 10001, 0600), env
+# PORTCULLIS_INSTANCE, PORTCULLIS_LOCAL_NETWORKS, PORTCULLIS_SMB_PORT,
+# PORTCULLIS_USERNAME_PATTERN, PORTCULLIS_USERNAME_RESERVED, MIMIC_MODEL.
 #
 # Owns, entirely: /etc/samba/smb.conf, the smbpasswd passdb
 # (/var/lib/samba/private, tmpfs), every Unix account and group with an id
-# in 10000-60999, /run/portcullis (tmpfs), and
+# in 10000-60999, the folder owners' pfu<uid> accounts, /run/portcullis
+# (tmpfs), and
 # /portcullis/avahi/portcullis-<instance>.service.
 #
-# smbd's supervisor: s6 (/run/portcullis-s6, Time Machine) or runit
-# (/run/portcullis-sv, Samba); the container's start makes the one it uses.
+# smbd's supervisor: runit (/run/portcullis-sv), made by the container's
+# start (s6, /run/portcullis-s6, is still understood).
 #
 # Never: a hash or password on argv or in output (hashes travel in files
 # only and are read by awk / shell builtins), an empty `valid users`, an
@@ -108,16 +109,13 @@ if [ "$MODE" = stop ]; then
   exit 0
 fi
 
-case ${PORTCULLIS_FLAVOUR:-} in
-  timemachine) TREE=/opt; TREE_OPT=storage; LABEL="Time Machine" ;;
-  samba) TREE=/homes; TREE_OPT=homes; LABEL=home ;;
-  *) die 2 "PORTCULLIS_FLAVOUR must be samba or timemachine" ;;
-esac
-FLAVOUR=$PORTCULLIS_FLAVOUR
+TREE=/homes
+TREE_OPT=homes
+LABEL=home
 
 PORT=${PORTCULLIS_SMB_PORT:-445}
 { match '^[1-9][0-9]{0,4}$' "$PORT" && [ "$PORT" -le 65535 ]; } || die 2 "PORTCULLIS_SMB_PORT is not a port"
-MODEL=${MIMIC_MODEL:-TimeCapsule8,119}
+MODEL=${MIMIC_MODEL:-MacSamba}
 match '^[A-Za-z0-9,]{1,64}$' "$MODEL" || die 2 "MIMIC_MODEL is not a model identifier"
 PAT=${PORTCULLIS_USERNAME_PATTERN:-}
 { [ -n "$PAT" ] && case $PAT in *"$NL"*) false ;; esac; } || die 2 "PORTCULLIS_USERNAME_PATTERN is not set"
@@ -299,6 +297,17 @@ drop() {
   esac
 }
 as_hub() { drop $HUB_UID "$@"; }
+# drop_g <uid> <gid> <prog> [args]: run prog as uid:gid with no other
+# group (a person creating their Time Machine folder in a share's folder).
+drop_g() {
+  _u=$1 _g=$2
+  shift 2
+  case $DROP in
+    s6) s6-applyuidgid -u "$_u" -g "$_g" -G "$_g" "$@" ;;
+    chpst) chpst -u ":$_u:$_g" "$@" ;;
+    *) setpriv --reuid="$_u" --regid="$_g" --clear-groups "$@" ;;
+  esac
+}
 TDIR=$R$TREE
 
 # ── the size job (--sizes, started detached by the hook) ─────
@@ -346,7 +355,6 @@ if [ "$(head -n 2 "$P" | tr '\t\n' '  ')" != "version 1 instance $INST " ]; then
   : > "$P"
 fi
 val() { awk -F "$TAB" -v k="$1" 'NR > 2 && $1 == "value" && $2 == k { print $3; exit }' "$P"; }
-pval() { awk -F "$TAB" -v u="$1" -v k="$2" 'NR > 2 && $1 == "person" && $2 == u && $3 == k { print $4; exit }' "$P"; }
 
 : > "$WORK/findings"
 finding() {  # finding <code> <severity> <subject> <message> [option] [uid]
@@ -370,8 +378,10 @@ cut -f1 "$WORK/cand.raw" | sort -u > "$WORK/names.all"
 grep -Ex '[a-z0-9_][a-z0-9_.-]{0,63}' "$WORK/names.all" | grep -vF '..' | grep -E -e "$PAT" \
   | while IFS= read -r u; do
       case $RESERVED in *" $u "*) continue ;; esac
-      # pfg<gid> are the shared-folder groups (force group).
+      # pfg<gid> are the shared-folder groups (force group), pfu<uid>
+      # the folder owners' accounts (force user).
       case $u in pfg*[!0-9]* | pfg) ;; pfg*) continue ;; esac
+      case $u in pfu*[!0-9]* | pfu) ;; pfu*) continue ;; esac
       grep -qxF -e "$u" "$WORK/system" && continue
       printf '%s\n' "$u"
     done > "$WORK/names.ok" || true
@@ -478,19 +488,19 @@ else
   log "$TREE isn't a directory: no $LABEL folders served"
 fi
 
-# ── shares ───────────────────────────────────────────────────
-# served: user<TAB>share<TAB><slot>|Home<TAB>rw|ro (Home: a per-person
-# folder). A reduction ends the person's sessions, which keep what they
-# connected with: the share gone, rw -> ro, or another slot (another
-# folder) behind the same name. Share names are refused case-insensitively when
-# Samba reserves them or another share has them (F41).
+# ── shares (records, §13.17, §13.20) ─────────────────────────
+# served: user<TAB>share<TAB><record id>|Home<TAB>rw|ro<TAB>policy (Home:
+# a per-person folder; policy: the share's effective path, force user,
+# hosts allow, Time Machine, read-only and limit). A reduction ends the
+# person's sessions, which keep what they connected with: the share gone,
+# rw -> ro, another record (another folder) behind the same name, or
+# another policy. Share names are refused case-insensitively
+# when Samba reserves them or another share has them (F41).
 : > "$WORK/served"
 : > "$WORK/taken"
-: > "$WORK/shares"
-# share_ok <share> [person]: the finding's subject is the person's exact
-# username when the share is derived from one (Time Machine's
-# <prefix>-<user>: the Hub keeps a name_refused only for a population
-# username or a share name, H8), else the share name.
+: > "$WORK/tmshares"
+: > "$WORK/filters"
+# share_ok <share> [subject]: reserved and duplicate names refused.
 share_ok() {
   _l=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
   _sub=${2:-$1}
@@ -503,7 +513,7 @@ share_ok() {
   fi
   printf '%s\n' "$_l" >> "$WORK/taken"
 }
-[ "$FLAVOUR" = samba ] && printf 'home\n' >> "$WORK/taken"
+printf 'home\n' >> "$WORK/taken"
 
 render_global() {
   cat << EOF
@@ -571,86 +581,232 @@ expect global 'passdb backend' "smbpasswd:$PASSDB_PATH"
 expect global 'usershare max shares' 0
 
 : > "$WORK/groups.want"
+: > "$WORK/owners.want"
 render_global > "$WORK/smb.conf"
-if [ "$FLAVOUR" = timemachine ]; then
-  PREFIX=$(val share_prefix)
-  [ -n "$PREFIX" ] || PREFIX=TimeMachine
-  if ! match '^[A-Za-z0-9][A-Za-z0-9 _-]{0,31}$' "$PREFIX"; then
-    finding name_refused info "$PREFIX" "the share name prefix $PREFIX isn't a valid share name: no share is served"
-    : > "$WORK/home.served"
+if [ -s "$WORK/home.served" ]; then
+  hv=$(sort "$WORK/home.served" | tr '\n' ' ' | sed 's/ $//')
+  {
+    printf '\n[Home]\n   path = %s/%%u\n   valid users = %s\n   read only = no\n   guest ok = no\n' "$TREE" "$hv"
+    printf '   create mask = 0600\n   directory mask = 0700\n'
+  } >> "$WORK/smb.conf"
+  expect Home path "$TREE/%u"
+  expect Home 'valid users' "$hv"
+  expect Home 'read only' No
+  sed 's/$/\tHome\tHome\trw\thome/' "$WORK/home.served" >> "$WORK/served"
+fi
+# members <list>: the comma list's eligible people, one per line.
+members() {
+  printf '%s\n' "$1" | tr ',' '\n' | while IFS= read -r m; do
+    [ -n "$m" ] && is_eligible "$m" && printf '%s\n' "$m"
+  done | sort -u
+}
+# The shares records (record shares <id> <field> <value>), by id in
+# @position order; a record without a whole-number position is refused.
+awk -F "$TAB" 'NR > 2 && $1 == "record" && $2 == "shares" { print $3 "\t" $4 "\t" $5 }' "$P" > "$WORK/rec"
+awk -F "$TAB" '$2 == "@position" && $3 ~ /^[1-9][0-9]{0,2}$/ { print $3 "\t" $1 }' "$WORK/rec" | sort -n -k1,1 | cut -f2 | awk '!s[$0]++' > "$WORK/rec.ids"
+cut -f1 "$WORK/rec" | sort -u | while IFS= read -r i; do
+  grep -qxF -e "$i" "$WORK/rec.ids" || printf '%s\n' "$i"
+done > "$WORK/rec.nopos"
+rv() { awk -F "$TAB" -v i="$1" -v k="$2" '$1 == i && $2 == k { print $3; exit }' "$WORK/rec"; }
+# refuse <id> <subject> <message>: a record that isn't served, reported
+# with its address (the Hub keeps it when it names a stored record).
+refuse() {
+  log "share $1: $3: not served"
+  finding record_refused warning "$2" "$3: it isn't served" "shares/$1/folder"
+}
+while IFS= read -r i; do
+  safe "$i" && log "record $i has no position: not served"
+done < "$WORK/rec.nopos"
+# The shared folders (gids) a share that isn't Time Machine serves: a Time
+# Machine share on one of them would show everyone's backups (refused).
+while IFS= read -r i; do
+  [ "$(rv "$i" time_machine)" = true ] || rv "$i" @folder.gid
+done < "$WORK/rec.ids" | sort -u > "$WORK/plain.gids"
+# in_net <cidr> <net>: cidr lies inside net (both IPv4 or both IPv6).
+in_net() {
+  awk -v a="$1" -v b="$2" '
+    function v4(s, o,  p, n, x, i) {
+      n = split(s, p, "."); if (n != 4) return 0
+      x = ""; for (i = 1; i <= 4; i++) { if (p[i] !~ /^[0-9]+$/ || p[i] + 0 > 255) return 0; x = x sprintf("%02x", p[i] + 0) }
+      o[1] = x; return 1
+    }
+    function v6(s, o,  h, t, n, m, i, x, g, k) {
+      if (s ~ /[^0-9a-fA-F:]/ || s ~ /:::/) return 0
+      k = index(s, "::")
+      if (k) { h = substr(s, 1, k - 1); t = substr(s, k + 2) } else { h = s; t = "" }
+      n = (h == "") ? 0 : split(h, hp, ":"); m = (t == "") ? 0 : split(t, tp, ":")
+      if ((k && n + m > 7) || (!k && n != 8)) return 0
+      x = ""
+      for (i = 1; i <= n; i++) { if (length(hp[i]) > 4 || hp[i] == "") return 0; x = x sprintf("%4s", hp[i]) }
+      for (i = 0; i < 8 - n - m; i++) x = x "0000"
+      for (i = 1; i <= m; i++) { if (length(tp[i]) > 4 || tp[i] == "") return 0; x = x sprintf("%4s", tp[i]) }
+      gsub(/ /, "0", x); o[1] = tolower(x); return 1
+    }
+    function parse(c, o,  s, l, ok) {
+      if (split(c, s, "/") != 2 || s[2] !~ /^[0-9]+$/) return 0
+      l = s[2] + 0
+      if (index(s[1], ":")) { ok = v6(s[1], o); o[3] = 128 } else { ok = v4(s[1], o); o[3] = 32 }
+      if (!ok || l > o[3]) return 0
+      o[2] = l; return 1
+    }
+    function bits(x, l,  i, d, out, v, j) {
+      out = ""
+      for (i = 1; i <= length(x); i++) {
+        d = index("0123456789abcdef", substr(x, i, 1)) - 1
+        for (j = 3; j >= 0; j--) { v = int(d / (2 ^ j)) % 2; out = out v }
+      }
+      return substr(out, 1, l)
+    }
+    BEGIN {
+      if (!parse(a, A) || !parse(b, B) || A[3] != B[3] || A[2] < B[2]) exit 1
+      exit !(bits(A[1], B[2]) == bits(B[1], B[2]))
+    }'
+}
+while IFS= read -r id; do
+  name=$(rv "$id" name)
+  sub=$name
+  safe "$sub" || sub=$id
+  if ! match '^[a-z2-7]{8}$' "$id"; then
+    log "a record id isn't a record id: not served"; continue
   fi
-  while IFS= read -r u; do
-    s="$PREFIX-$u"
-    share_ok "$s" "$u" || continue
-    mib=$(pval "$u" size_limit)
-    # MiB (render unit MiB, integer), or "unlimited": no limit line.
+  if ! match '^[A-Za-z0-9][A-Za-z0-9 _.-]{0,62}$' "$name"; then
+    if [ -n "$name" ] && safe "$name"; then
+      finding name_refused info "$name" "the share name $name isn't a valid share name: it isn't served"
+    else
+      refuse "$id" "$id" "share $id has no valid name"
+    fi
+    continue
+  fi
+  share_ok "$name" || continue
+  gid=$(rv "$id" @folder.gid)
+  if ! match '^60[0-9]{3}$' "$gid"; then refuse "$id" "$sub" "share $name has no shared folder"; continue; fi
+  if [ "$(rv "$id" @folder.mount)" != "/shares/$id" ]; then refuse "$id" "$sub" "share $name isn't mounted at /shares/$id"; continue; fi
+  if [ ! -d "$R/shares/$id" ] || [ -L "$R/shares/$id" ] || ! is_mount "/shares/$id"; then
+    refuse "$id" "$sub" "share $name: /shares/$id isn't mounted"; continue
+  fi
+  ro=$(rv "$id" read_only)
+  [ "$(rv "$id" @folder.read_only)" = true ] && ro=true
+  tm=$(rv "$id" time_machine)
+  owner=$(rv "$id" owner)
+  case $owner in "" | person | folder_owner) ;; *) refuse "$id" "$sub" "share $name: owner $owner is unknown"; continue ;; esac
+  fu=
+  if [ "$owner" = folder_owner ]; then
+    fu=$(rv "$id" @folder.uid)
+    if [ "$tm" = true ]; then refuse "$id" "$sub" "share $name: Time Machine needs each person's own files, not the folder owner's"; continue; fi
+    if ! match '^[1-9][0-9]{0,4}$' "$fu" || [ "$fu" -gt 65533 ] || { [ "$fu" -ge 10000 ] && [ "$fu" -le 10099 ]; }; then
+      refuse "$id" "$sub" "share $name: no app owns its folder (or its owner can't be used)"; continue
+    fi
+    # The owner's account: pfu<uid>, unless the image has an account of
+    # that uid (never borrowed).
+    sys=$(awk -F: -v u="$fu" '$3 == u && $1 != "pfu" u { print $1; exit }' "$R/etc/passwd")
+    if [ -n "$sys" ]; then
+      refuse "$id" "$sub" "share $name: the folder owner's uid $fu is already the account $sys"; continue
+    fi
+  fi
+  if [ "$tm" = true ] && [ "$ro" = true ]; then refuse "$id" "$sub" "share $name: a Time Machine share can't be read-only"; continue; fi
+  if [ "$tm" = true ] && grep -qxF -e "$gid" "$WORK/plain.gids"; then
+    refuse "$id" "$sub" "share $name: a Time Machine share needs a shared folder no other share serves (people would see each other's backups)"; continue
+  fi
+  # allow_from: share-level hosts allow, each entry inside a Local
+  # network (an entry outside is dropped; none left: not served).
+  af=$(rv "$id" allow_from)
+  hosts=
+  if [ -n "$af" ]; then
+    printf '%s\n' "$af" | tr ',' '\n' > "$WORK/af"
+    while IFS= read -r c; do
+      [ -n "$c" ] || continue
+      inside=
+      if match '^[0-9A-Fa-f:.]+/[0-9]{1,3}$' "$c"; then
+        set -f
+        for n in $NETS; do if in_net "$c" "$n"; then inside=1; break; fi; done
+        set +f
+      fi
+      if [ -n "$inside" ]; then hosts="$hosts${hosts:+ }$c"; else log "share $name: allowed network $c is outside Local networks: dropped"; fi
+    done < "$WORK/af"
+    if [ -z "$hosts" ]; then refuse "$id" "$sub" "share $name: no allowed network lies inside Local networks"; continue; fi
+  fi
+  members "$(rv "$id" readers)" > "$WORK/r"
+  members "$(rv "$id" writers)" > "$WORK/w"
+  sort -u "$WORK/r" "$WORK/w" > "$WORK/v"
+  # Read-only: the writers read too, nobody writes.
+  [ "$ro" != true ] || : > "$WORK/w"
+  path=/shares/$id
+  if [ "$tm" = true ]; then
+    # Each person's own subfolder, created as that person (no chown):
+    # served only when exactly <uid>:<folder gid> mode 0700; one owned by
+    # another uid is a former account's.
+    path=/shares/$id/%u
+    : > "$WORK/v.tm"
+    while IFS= read -r u; do
+      uid=$(uid_of "$u")
+      d=$R/shares/$id/$u
+      if [ -L "$d" ] || { [ -e "$d" ] && [ ! -d "$d" ]; }; then
+        finding wrong_owner problem "$u" "$u's Time Machine folder in $name isn't a directory: it isn't served" "shares/$id/folder"; continue
+      fi
+      if [ ! -e "$d" ]; then
+        if ! drop_g "$uid" "$gid" mkdir -m 0700 -- "$d" 2> /dev/null; then
+          finding owner_unwritable problem "$u" "$u's Time Machine folder in $name can't be created" "shares/$id/folder"; continue
+        fi
+      else
+        # shellcheck disable=SC2046
+        set -- $(st "$d")
+        if [ "$1" != "$uid" ]; then
+          finding former_account warning "$u" "$u's Time Machine folder in $name belongs to a former account (uid $1)" "shares/$id/folder" "$1"; continue
+        fi
+        if [ "$2" != "$gid" ] || [ "$3" != 700 ]; then
+          finding wrong_owner warning "$u" "$u's Time Machine folder in $name is $1:$2 mode $3, expected $uid:$gid mode 0700: it isn't served" "shares/$id/folder"; continue
+        fi
+      fi
+      printf '%s\n' "$u" >> "$WORK/v.tm"
+    done < "$WORK/v"
+    awk 'FILENAME == ARGV[1] { k[$0] = 1; next } ($0 in k)' "$WORK/v.tm" "$WORK/w" > "$WORK/w.tm"
+    mv -f "$WORK/v.tm" "$WORK/v"
+    mv -f "$WORK/w.tm" "$WORK/w"
+  fi
+  if [ ! -s "$WORK/v" ]; then log "share $name has nobody to serve: not rendered"; continue; fi
+  vu=$(tr '\n' ' ' < "$WORK/v" | sed 's/ $//')
+  wl=$(tr '\n' ' ' < "$WORK/w" | sed 's/ $//')
+  cm=$(rv "$id" comment)
+  match '^[A-Za-z0-9][A-Za-z0-9 ,.:()_+-]{0,63}$' "$cm" || cm=
+  mib=
+  if [ "$tm" = true ]; then
+    mib=$(rv "$id" time_machine_limit)
     [ "$mib" != unlimited ] || mib=
-    if [ -n "$mib" ] && ! match '^[1-9][0-9]{0,11}$' "$mib"; then log "size limit of $u isn't a MiB count: left out"; mib=; fi
-    {
-      printf '\n[%s]\n' "$s"
-      printf '   path = %s/%s\n   valid users = %s\n   read only = no\n   guest ok = no\n' "$TREE" "$u" "$u"
-      printf '   create mask = 0600\n   directory mask = 0700\n   inherit permissions = no\n'
-      printf '   fruit:time machine = yes\n'
+    if [ -n "$mib" ] && ! match '^[1-9][0-9]{0,11}$' "$mib"; then log "share $name: the Time Machine limit isn't a MiB count: left out"; mib=; fi
+  fi
+  pol="path=$path;user=$fu;hosts=$hosts;tm=${tm:-false};ro=${ro:-false};limit=$mib"
+  {
+    printf '\n[%s]\n   path = %s\n   valid users = %s\n' "$name" "$path" "$vu"
+    [ -z "$cm" ] || printf '   comment = %s\n' "$cm"
+    [ -z "$wl" ] || printf '   write list = %s\n' "$wl"
+    printf '   read only = yes\n   force group = pfg%s\n' "$gid"
+    [ -z "$fu" ] || printf '   force user = pfu%s\n' "$fu"
+    [ -z "$hosts" ] || printf '   hosts allow = %s\n' "$hosts"
+    [ "$(rv "$id" hidden)" != true ] || printf '   browseable = no\n'
+    if [ "$tm" = true ]; then
+      printf '   create mask = 0600\n   directory mask = 0700\n   inherit permissions = no\n   fruit:time machine = yes\n'
       [ -z "$mib" ] || printf '   fruit:time machine max size = %sM\n' "$mib"
       printf '   durable handles = yes\n   kernel oplocks = no\n   kernel share modes = no\n   posix locking = no\n'
-    } >> "$WORK/smb.conf"
-    expect "$s" path "$TREE/$u"
-    expect "$s" 'valid users' "$u"
-    expect "$s" 'read only' No
-    printf '%s\t%s\tHome\trw\n' "$u" "$s" >> "$WORK/served"
-    printf '%s\n' "$s" >> "$WORK/shares"
-  done < "$WORK/home.served"
-else
-  if [ -s "$WORK/home.served" ]; then
-    hv=$(sort "$WORK/home.served" | tr '\n' ' ' | sed 's/ $//')
-    {
-      printf '\n[Home]\n   path = %s/%%u\n   valid users = %s\n   read only = no\n   guest ok = no\n' "$TREE" "$hv"
-      printf '   create mask = 0600\n   directory mask = 0700\n'
-    } >> "$WORK/smb.conf"
-    expect Home path "$TREE/%u"
-    expect Home 'valid users' "$hv"
-    expect Home 'read only' No
-    sed 's/$/\tHome\tHome\trw/' "$WORK/home.served" >> "$WORK/served"
-  fi
-  # members <list>: the comma list's eligible people, one per line.
-  members() {
-    printf '%s\n' "$1" | tr ',' '\n' | while IFS= read -r m; do
-      [ -n "$m" ] && is_eligible "$m" && printf '%s\n' "$m"
-    done | sort -u
-  }
-  for n in 1 2 3 4 5 6 7 8; do
-    name=$(val "share${n}_name")
-    [ -n "$name" ] || continue
-    if ! match '^[A-Za-z0-9][A-Za-z0-9 _.-]{0,62}$' "$name"; then
-      finding name_refused info "$name" "the share name $name isn't a valid share name: it isn't served"; continue
+    else
+      printf '   create mask = 0660\n   directory mask = 2770\n'
     fi
-    share_ok "$name" || continue
-    gid=$(eval "printf '%s' \"\${PORTCULLIS_FOLDER_GID_SHARE${n}_FOLDER:-}\"")
-    if ! match '^60[0-9]{3}$' "$gid"; then log "share $n ($name) has no shared folder: not served"; continue; fi
-    if [ ! -d "$R/shares/$n" ] || [ -L "$R/shares/$n" ] || ! is_mount "/shares/$n"; then
-      log "share $n ($name): /shares/$n isn't mounted: not served"; continue
-    fi
-    members "$(val "share${n}_readers")" > "$WORK/r"
-    members "$(val "share${n}_writers")" > "$WORK/w"
-    sort -u "$WORK/r" "$WORK/w" > "$WORK/v"
-    if [ ! -s "$WORK/v" ]; then log "share $n ($name) has nobody to serve: not rendered"; continue; fi
-    vu=$(tr '\n' ' ' < "$WORK/v" | sed 's/ $//')
-    wl=$(tr '\n' ' ' < "$WORK/w" | sed 's/ $//')
-    {
-      printf '\n[%s]\n   path = /shares/%s\n   valid users = %s\n' "$name" "$n" "$vu"
-      [ -z "$wl" ] || printf '   write list = %s\n' "$wl"
-      printf '   read only = yes\n   force group = pfg%s\n   create mask = 0660\n   directory mask = 2770\n   guest ok = no\n' "$gid"
-    } >> "$WORK/smb.conf"
-    expect "$name" path "/shares/$n"
-    expect "$name" 'valid users' "$vu"
-    [ -z "$wl" ] || expect "$name" 'write list' "$wl"
-    expect "$name" 'force group' "pfg$gid"
-    printf 'pfg%s\t%s\n' "$gid" "$gid" >> "$WORK/groups.want"
-    awk -v s="$name" -v n="$n" 'FILENAME == ARGV[1] { w[$0] = 1; next } { print $0 "\t" s "\t" n "\t" (($0 in w) ? "rw" : "ro") }' \
-      "$WORK/w" "$WORK/v" >> "$WORK/served"
-  done
-fi
+    printf '   guest ok = no\n'
+  } >> "$WORK/smb.conf"
+  expect "$name" path "$path"
+  expect "$name" 'valid users' "$vu"
+  [ -z "$wl" ] || expect "$name" 'write list' "$wl"
+  expect "$name" 'force group' "pfg$gid"
+  [ -z "$fu" ] || expect "$name" 'force user' "pfu$fu"
+  [ -z "$hosts" ] || expect "$name" 'hosts allow' "$hosts"
+  printf 'pfg%s\t%s\n' "$gid" "$gid" >> "$WORK/groups.want"
+  [ -z "$fu" ] || printf 'pfu%s\t%s\t%s\n' "$fu" "$fu" "$gid" >> "$WORK/owners.want"
+  [ "$tm" != true ] || printf '%s\n' "$name" >> "$WORK/tmshares"
+  [ -z "$hosts" ] || printf '%s\t%s\n' "$id" "$name" >> "$WORK/filters"
+  awk -v s="$name" -v n="$id" -v p="$pol" 'FILENAME == ARGV[1] { w[$0] = 1; next } { print $0 "\t" s "\t" n "\t" (($0 in w) ? "rw" : "ro") "\t" p }' \
+    "$WORK/w" "$WORK/v" >> "$WORK/served"
+done < "$WORK/rec.ids"
 sort -u "$WORK/served" -o "$WORK/served"
+sort -u "$WORK/owners.want" -o "$WORK/owners.want"
 
 # Verify the rendered file before anything changes.
 CONF_TMP=$(mktemp "$R/etc/samba/.smb.conf.XXXXXX")
@@ -677,8 +833,13 @@ awk -F: -v lo=$ID_MIN -v hi=$ID_MAX '$3 ~ /^[0-9]+$/ && $3 + 0 >= lo && $3 + 0 <
 cat "$WORK/eligible" >> "$WORK/groups.want"
 sort -u "$WORK/groups.want" -o "$WORK/groups.want"
 : > "$WORK/end"
+# The folder owners' accounts (pfu<uid>, any uid) are managed too.
+awk -F: '$1 ~ /^pfu[0-9]+$/ && $3 ~ /^[0-9]+$/ { print $1 "\t" $3 }' "$R/etc/passwd" >> "$WORK/users.old"
+sort -u "$WORK/users.old" -o "$WORK/users.old"
+cut -f1,2 "$WORK/owners.want" > "$WORK/owners.keys"
 while IFS="$TAB" read -r u id; do
   grep -qxF -e "$u$TAB$id" "$WORK/eligible" && continue
+  grep -qxF -e "$u$TAB$id" "$WORK/owners.keys" && continue
   deluser "$u" || fail_closed 1 "can't remove the account $u"
   printf '%s\n' "$id" >> "$WORK/end"
 done < "$WORK/users.old"
@@ -699,6 +860,13 @@ while IFS="$TAB" read -r u id; do
   adduser -D -H -h /nonexistent -u "$id" -G "$u" -s /bin/false "$u" || fail_closed 1 "can't add the account $u"
   has_user "$u" "$id" || fail_closed 1 "the account $u didn't come out as $id:$id"
 done < "$WORK/eligible"
+# has_owner <name> <uid>: the folder owner's account exists with that uid.
+has_owner() { awk -F: -v n="$1" -v i="$2" '$1 == n && $3 == i { f = 1 } END { exit !f }' "$R/etc/passwd"; }
+while IFS="$TAB" read -r u id g; do
+  has_owner "$u" "$id" && continue
+  adduser -D -H -h /nonexistent -u "$id" -G "pfg$g" -s /bin/false "$u" || fail_closed 1 "can't add the account $u"
+  has_owner "$u" "$id" || fail_closed 1 "the account $u didn't come out as uid $id"
+done < "$WORK/owners.want"
 
 # ── smb.conf ─────────────────────────────────────────────────
 mv -f "$CONF_TMP" "$SMBCONF" 2> /dev/null || fail_closed 4 "can't replace $SMBCONF (mounted read-only?)"
@@ -722,11 +890,12 @@ touch "$STATE/sha" "$STATE/served"
 {
   # A hash that changed.
   awk -F "$TAB" 'FILENAME == ARGV[1] { old[$1] = $2; next } ($1 in old) && old[$1] != $2 { print $1 }' "$STATE/sha" "$WORK/sha"
-  # A share that was served and isn't now, now behind another slot, or
-  # was writable and is now read-only (a line of another shape counts as
-  # gone).
-  awk -F "$TAB" 'FILENAME == ARGV[1] { now[$1 FS $2 FS $3] = $4; next }
-    NF != 4 || !(($1 FS $2 FS $3) in now) || ($4 != "ro" && now[$1 FS $2 FS $3] == "ro") { print $1 }' "$WORK/served" "$STATE/served"
+  # A share that was served and isn't now, now behind another record,
+  # was writable and is now read-only, or has another policy (a line of
+  # another shape counts as gone).
+  awk -F "$TAB" 'FILENAME == ARGV[1] { now[$1 FS $2 FS $3] = $4; pol[$1 FS $2 FS $3] = $5; next }
+    { k = $1 FS $2 FS $3 }
+    NF != 5 || !(k in now) || ($4 != "ro" && now[k] == "ro") || pol[k] != $5 { print $1 }' "$WORK/served" "$STATE/served"
 } | sort -u | while IFS= read -r u; do
   awk -F "$TAB" -v u="$u" '$1 == u { print $2 }' "$WORK/users.old"
 done >> "$WORK/end"
@@ -768,6 +937,26 @@ fi
 mv -f "$WORK/sha" "$STATE/sha"
 cp "$WORK/served" "$STATE/served"
 
+# ── the IP filter's honesty (R4): with Docker's userland proxy every
+# client reaches smbd from the container's default gateway, so a share's
+# allowed networks can't tell clients apart. Every current session from
+# that gateway: a warning for each filtered share (never a change).
+if [ "$MODE" = hook ] && [ -s "$WORK/filters" ] && smbd_running; then
+  gw=$(awk 'NR > 1 && $2 == "00000000" && $3 ~ /^[0-9A-Fa-f]{8}$/ {
+      h = toupper($3); s = ""
+      for (i = 7; i >= 1; i -= 2) s = s (s == "" ? "" : ".") (index("0123456789ABCDEF", substr(h, i, 1)) - 1) * 16 + index("0123456789ABCDEF", substr(h, i + 1, 1)) - 1
+      print s; exit }' "$R/proc/net/route" 2> /dev/null || true)
+  if [ -n "$gw" ] && timeout 5 smbstatus -p -n > "$WORK/peers" 2> /dev/null; then
+    awk '$1 ~ /^[0-9]+$/ { print $4 }' "$WORK/peers" | sort -u > "$WORK/peers.ip"
+    if [ -s "$WORK/peers.ip" ] && [ "$(cat "$WORK/peers.ip")" = "$gw" ]; then
+      ns=$(awk '$1 ~ /^[0-9]+$/' "$WORK/peers" | wc -l | tr -d ' ')
+      while IFS="$TAB" read -r id name; do
+        finding share_filter_ineffective warning "$name" "all $ns sessions come from the container's gateway $gw: share $name's allowed networks can't tell clients apart" "shares/$id/allow_from"
+      done < "$WORK/filters"
+    fi
+  fi
+fi
+
 # ── Bonjour (F42) ────────────────────────────────────────────
 if [ -d "$AVAHI" ]; then
   if [ "$(val advertise)" = true ]; then
@@ -777,13 +966,12 @@ if [ -d "$AVAHI" ]; then
       printf '<!-- Written by portcullis-sync (instance %s). -->\n<service-group>\n' "$INST"
       printf '  <name replace-wildcards="yes">%%h (%s)</name>\n' "$INST"
       printf '  <service>\n    <type>_smb._tcp</type>\n    <port>%s</port>\n  </service>\n' "$PORT"
-      if [ "$FLAVOUR" = timemachine ]; then
+      # Time Machine shares (time_machine on): Finder's backup disks.
+      if [ -s "$WORK/tmshares" ]; then
         printf '  <service>\n    <type>_device-info._tcp</type>\n    <port>9</port>\n    <txt-record>model=%s</txt-record>\n  </service>\n' "$MODEL"
-        if [ -s "$WORK/shares" ]; then
-          printf '  <service>\n    <type>_adisk._tcp</type>\n    <port>9</port>\n    <txt-record>sys=adVF=0x100</txt-record>\n'
-          awk '{ printf "    <txt-record>dk%d=adVN=%s,adVF=0x82</txt-record>\n", NR - 1, $0 }' "$WORK/shares"
-          printf '  </service>\n'
-        fi
+        printf '  <service>\n    <type>_adisk._tcp</type>\n    <port>9</port>\n    <txt-record>sys=adVF=0x100</txt-record>\n'
+        awk '{ printf "    <txt-record>dk%d=adVN=%s,adVF=0x82</txt-record>\n", NR - 1, $0 }' "$WORK/tmshares"
+        printf '  </service>\n'
       fi
       printf '</service-group>\n'
     } > "$a"

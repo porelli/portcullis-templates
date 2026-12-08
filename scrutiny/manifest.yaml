@@ -22,7 +22,7 @@ auth:
   notes: |
     No SSO or user system. Access gated by group-gate middleware; all authenticated users have full access.
 
-    **Disks:** list the host disks this instance monitors in the **Disks** setting (up to 8, e.g. `/dev/sda`, `/dev/nvme0`). Only those are passed into the container, read-only, so several instances can each monitor their own disks.
+    **Disks:** list the host disks this instance monitors in the **Disks** setting (as many as you add, e.g. `/dev/sda`, `/dev/nvme0`; the Hub passes each one in). Only those are passed into the container, read-only, so several instances can each monitor their own disks.
 
     - The container is not privileged: it gets `SYS_RAWIO` for SATA/SAS SMART passthrough, plus `SYS_ADMIN` only if **NVMe capability** is set to `SYS_ADMIN` (NVMe SMART logs need it).
     - With no disk listed the dashboard stays empty.
@@ -33,14 +33,24 @@ settings:
     - key: disks
       label: Disks
       description: >
-        Device paths of the disks to monitor, e.g. /dev/sda or /dev/nvme0
-        (up to 8).
-      type: list
-      items: {type: string, pattern: '^/dev/[A-Za-z0-9_+-][A-Za-z0-9._+-]*(/[A-Za-z0-9_+-][A-Za-z0-9._+-]*)*$'}
-      max_items: 8
-      unique: true
+        The disks to monitor, as many as you add (e.g. /dev/sda or
+        /dev/nvme0). Each is passed to Scrutiny read-only.
+      type: records
+      max_items: 64
       applies: restart
-      delivery: [{env: "SCRUTINY_DISK_{n}"}]
+      record:
+        label: Disk
+        title: device
+        fields:
+          - key: device
+            label: Device
+            description: The disk's device path on the host, e.g. /dev/sda or /dev/nvme0.
+            type: device
+            required: true
+            pattern: '^/dev/[A-Za-z0-9_+-][A-Za-z0-9._+-]*(/[A-Za-z0-9_+-][A-Za-z0-9._+-]*)*$'
+            target: {service: scrutiny}
+            mode: ro
+            applies: restart
     - key: nvme_capability
       label: NVMe capability
       description: >

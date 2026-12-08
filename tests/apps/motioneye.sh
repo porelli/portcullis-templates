@@ -28,6 +28,13 @@ nets() {
 [ "$(nets motioneye)" = default ] && pass "motionEye on the default network only" || fail "motionEye networks: $(nets motioneye)"
 case "$(nets motioneye-gate)" in *portcullis-proxy*) pass "only the gate joins portcullis-proxy" ;; *) fail "gate not on portcullis-proxy" ;; esac
 
+# Static: the local devices are a records option of device fields
+# (contracts §13.20): no devices: slot lines in compose, the Hub writes one
+# devices: entry per record into its override.
+if [ "$(yq -r '.services.motioneye.devices // "none"' "$COMPOSE")" = none ]; then pass "no devices: slots in compose.yml"; else fail "compose.yml still lists devices"; fi
+DEVREC=$(yq -r '.settings.options[] | select(.type == "records") | .record.fields[] | select(.type == "device") | [.target.service, .mode, (.required | tostring)] | join("|")' "$(dirname "$COMPOSE")/manifest.yaml")
+if [ "$DEVREC" = "motioneye|rw|true" ]; then pass "a device field on motioneye, mode rw"; else fail "device field: $DEVREC"; fi
+
 # ── Runtime ─────────────────────────────────────────────────
 compose_up "$APP_ID"
 ME=portcullis-motioneye-1
