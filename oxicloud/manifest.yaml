@@ -81,6 +81,12 @@ tests:
       wait: 30
     admin:
       json: {url: /api/auth/me, field: full.user.role, equals: admin}
+    # Its logout sends post_logout_redirect_uri={base_url}/login to
+    # Keycloak's end-session endpoint (keycloak_clients[].post_logout_redirect_uri).
+    logout:
+      # (the release build has no data-testid attributes)
+      click: ["button[aria-label='User menu']", "button.user-menu-logout"]
+      lands: /login
 
 # AI support (contracts §3.2): why the AI can't act in this app.
 ai:

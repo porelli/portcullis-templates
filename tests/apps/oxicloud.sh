@@ -135,11 +135,8 @@ if grep -q 'backchannel_logout_url: "https://{{HOST_OXICLOUD}}/api/auth/oidc/bac
 else
   fail "manifest must set keycloak_clients[].backchannel_logout_url"
 fi
-if grep -q 'post_logout_redirect_uri: "https://{{HOST_OXICLOUD}}/login"' "$MANIFEST"; then
-  pass "manifest: post-logout redirect URI on the Keycloak client"
-else
-  fail "manifest must set keycloak_clients[].post_logout_redirect_uri"
-fi
+# Logout (post_logout_redirect_uri) is tested end to end by the sign-in
+# e2e: tests.signin.logout in the manifest (tests/e2e/app_signin.py).
 out=$(via_traefik "$HOST" /webdav/)
 case "${out%% *}" in
   401) pass "WebDAV without credentials -> 401 from OxiCloud (ungated, app passwords)" ;;

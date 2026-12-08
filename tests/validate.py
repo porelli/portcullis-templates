@@ -553,6 +553,12 @@ def as_list(v: Any) -> List[Any]:
     return v if isinstance(v, list) else [v]
 
 
+def post_logout_uris(c: Dict[str, Any]) -> List[str]:
+    """A keycloak_clients entry's post_logout_redirect_uri(s) (strings only)."""
+    return [u for u in as_list(c.get("post_logout_redirect_uri")) + as_list(c.get("post_logout_redirect_uris"))
+            if isinstance(u, str)]
+
+
 def labels_of(svc: Dict[str, Any]) -> Dict[str, str]:
     raw = svc.get("labels") or {}
     if isinstance(raw, dict):
@@ -821,6 +827,17 @@ def check_manifest_rules(t: Template, r: Report) -> None:
         if isinstance(c, dict) and c.get("secret_env") and c["secret_env"] not in random_keys:
             r.error(t.m_where, f"keycloak client {c.get('client_id')}: secret_env {c['secret_env']} is not an env entry with generate: random",
                     "add it under env: with generate: random so the Hub creates the secret")
+
+    # Post-logout redirect URIs (contracts §8): the app's own hosts only. A
+    # multi template names them as {{HOST_<ROUTER>}}, never {{DOMAIN}} (the
+    # Hub refuses the template otherwise).
+    for c in m.get("keycloak_clients") or []:
+        if not isinstance(c, dict):
+            continue
+        for u in post_logout_uris(c):
+            if t.multi and "{{DOMAIN}}" in u:
+                r.error(t.m_where, f"keycloak client {c.get('client_id')}: post-logout redirect URI {u} names {{{{DOMAIN}}}}",
+                        "a multi template names its own hosts as {{HOST_<ROUTER>}} (contracts §8 'Post-logout redirect URIs'); " + V2_HINT)
 
     for p in m.get("ports") or []:
         if isinstance(p, dict) and p.get("bind"):
@@ -1728,6 +1745,9 @@ def check_own_hosts(t: Template, services: Dict[str, Any], r: Report) -> None:
     for c in m.get("keycloak_clients") or []:
         if isinstance(c, dict):
             uris += [x for x in as_list(c.get("redirect_uri")) + as_list(c.get("redirect_uris")) if isinstance(x, str)]
+            uris += post_logout_uris(c)
+            if isinstance(c.get("backchannel_logout_url"), str):
+                uris.append(c["backchannel_logout_url"])
     placeholders = {"HOST_" + k[len("PORTCULLIS_HOST_"):] for k in t.host_vars}
     for u in uris:
         for p in HOST_PLACEHOLDER_RE.findall(u):
@@ -2299,6 +2319,15 @@ def check_signin_test(t: Template, r: Report) -> None:
                     "setup steps only fill values the manifest documents (e.g. a post-start API key setting)")
         if isinstance(st, dict) and "service" in st and st.get("service") not in ((t.compose or {}).get("services") or {}):
             r.error(t.m_where, f"tests.signin.setup service {st.get('service')!r} is not a compose service")
+    lo = si.get("logout")
+    if isinstance(lo, dict) and isinstance(lo.get("lands"), str):
+        # The landing must be a post-logout redirect URI the Hub registers
+        # (path compared; the host is the sign-in host).
+        paths = {re.sub(r"^https://[^/]*", "", u) for c in m.get("keycloak_clients") or [] if isinstance(c, dict)
+                 for u in post_logout_uris(c)}
+        if lo["lands"] not in paths:
+            r.error(t.m_where, f"tests.signin.logout.lands {lo['lands']} is not the path of a keycloak_clients post_logout_redirect_uri(s)",
+                    f"declare https://{{{{HOST_<ROUTER>}}}}{lo['lands']} as the client's post_logout_redirect_uri (contracts §8); {SIGNIN_HINT}")
     sig = si.get("signed_in") or {}
     if method in ("header-auth", "native-oidc") and isinstance(sig, dict):
         named = any("{username}" in str(sig.get(k, "")) or "{email}" in str(sig.get(k, "")) for k in ("text", "html")) \
