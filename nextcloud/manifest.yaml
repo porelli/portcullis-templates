@@ -140,7 +140,7 @@ auth:
 
     **Upgrades:** the image is pinned; Nextcloud only upgrades one major version at a time, so step through every major (e.g. 33 → 34 → 35) and never skip one. Keep `nextcloud`, `nextcloud-cron` and `nextcloud-search-indexer` on the same image (CI checks it). A Nextcloud major bump also bumps the three full-text search apps (below), which are pinned for one major.
 
-    **Database:** chosen at setup (PostgreSQL on `nextcloud-postgres`, the default, MySQL / MariaDB on `nextcloud-mariadb`, each under its own compose profile, or SQLite in the data volume) and fixed after the first start. Switching means a new instance with the other choice and moving the data across (e.g. with Nextcloud's `occ db:convert-type`). The PostgreSQL server's major is upgraded by the Hub (the instance's Database card); never bump the MariaDB server's major in place.
+    **Database:** chosen at setup (PostgreSQL on `nextcloud-postgres`, the default, MySQL / MariaDB on `nextcloud-mariadb`, each under its own compose profile, or SQLite in the data volume) and fixed after the first start. Switching means a new instance with the other choice and moving the data across (e.g. with Nextcloud's `occ db:convert-type`). The PostgreSQL server's major and the MariaDB server's release series are upgraded by the Hub (the instance's Database card).
 
     **Full-text search** (setup choice, off by default; it can be turned on and off later, a restart): Nextcloud's own apps `fulltextsearch` 34.0.3, `fulltextsearch_elasticsearch` 34.0.3 and `files_fulltextsearch` 34.0.2, pinned by version and sha256 and installed by `setup.sh`, index file contents into **Elasticsearch 9.5** (`nextcloud-search`).
 
@@ -381,4 +381,13 @@ databases:
     data_path: /var/lib/postgresql
     runs_with: [17, 18]
     upgrade_from: [17]
+    database_only_backup: true
+  # MariaDB stays on 11.8 LTS: Nextcloud 34 suggests MariaDB 10.6 to 11.8
+  # (its setup check warns above). 12.3 LTS (11.8 → 12.3, one hop) comes
+  # with the Nextcloud version that lists it (35).
+  - service: nextcloud-mariadb
+    engine: mariadb
+    major: "11.8"
+    volume: nextcloud-mariadb-data
+    data_path: /var/lib/mysql
     database_only_backup: true

@@ -8293,8 +8293,77 @@ DATABASE_PAIRS: Dict[str, Dict[int, List[int]]] = {"postgres": {16: [18], 17: [1
 POSTGRES_REPOS = {"postgres", "library/postgres", "docker.io/library/postgres"}
 PG_DATA_FLAT = "/var/lib/postgresql/data"
 PG_DATA_VERSIONED = "/var/lib/postgresql"
+MYSQL_DATA_PATH = "/var/lib/mysql"
 MAX_DATABASES = 8
+MAX_HOPS = 6
+DB_ENGINES = ("postgres", "mariadb", "mysql")
+DB_ENGINE_NAMES = {"postgres": "PostgreSQL", "mariadb": "MariaDB", "mysql": "MySQL"}
+DB_ENGINE_METHODS = {"postgres": "pg_upgrade", "mariadb": "server_upgrade", "mysql": "server_upgrade"}
+DB_SERIES_ENGINES = {"mariadb", "mysql"}
 _PG_TAG_RE = re.compile(r"^([0-9]{1,2})(\.[0-9]+)?(-.*)?$")
+_SERIES_TAG_RE = re.compile(r"^([0-9]{1,3})\.([0-9]{1,3})(\.[0-9]+)*(-.*)?$")
+_MAJOR_TEXT_RE = re.compile(r"^([0-9]{1,3})(?:\.([0-9]{1,3}))?$")
+
+
+class Major(tuple):
+    """templates.Major: (n, m, series) — PostgreSQL's majors are numbers,
+    MariaDB's and MySQL's release series "X.Y" (ordered by both parts)."""
+
+    def __new__(cls, n: int, m: int = 0, series: bool = False) -> "Major":
+        return super().__new__(cls, (n, m, series))
+
+    def __str__(self) -> str:
+        return f"{self[0]}.{self[1]}" if self[2] else str(self[0])
+
+    def __lt__(self, o: Any) -> bool:  # type: ignore[override]
+        return (self[0], self[1]) < (o[0], o[1])
+
+    def __gt__(self, o: Any) -> bool:  # type: ignore[override]
+        return (self[0], self[1]) > (o[0], o[1])
+
+    def __ge__(self, o: Any) -> bool:  # type: ignore[override]
+        return not self < o
+
+    def __le__(self, o: Any) -> bool:  # type: ignore[override]
+        return not self > o
+
+
+ZERO_MAJOR = Major(0)
+
+
+def parse_major(v: Any) -> Optional[Major]:
+    """A manifest major: an integer, or a quoted "X.Y" / "N" (None: not
+    one — an unquoted float is refused, the Hub's load error)."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, int):
+        return Major(v) if v >= 0 else None
+    if isinstance(v, str):
+        m = _MAJOR_TEXT_RE.match(v)
+        if not m:
+            return None
+        return Major(int(m.group(1)), int(m.group(2)), True) if m.group(2) is not None else Major(int(m.group(1)))
+    return None
+
+
+def _lts(v: str) -> Tuple[Major, bool]:
+    return parse_major(v), True  # type: ignore[return-value]
+
+
+def _short(v: str) -> Tuple[Major, bool]:
+    return parse_major(v), False  # type: ignore[return-value]
+
+
+# templates.EngineSeries (the shared vectors' "series").
+ENGINE_SERIES: Dict[str, List[Tuple[Major, bool]]] = {
+    "mariadb": [_lts("10.6"), _short("10.7"), _short("10.8"), _short("10.9"), _short("10.10"), _lts("10.11"),
+                _short("11.0"), _short("11.1"), _short("11.2"), _short("11.3"), _lts("11.4"),
+                _short("11.5"), _short("11.6"), _short("11.7"), _lts("11.8"),
+                _short("12.0"), _short("12.1"), _short("12.2"), _lts("12.3"),
+                _short("13.0"), _short("13.1"), _short("13.2")],
+    "mysql": [_lts("8.0"), _lts("8.4"), _short("9.0"), _short("9.1"), _short("9.2"), _short("9.3"), _short("9.4"),
+              _short("9.5"), _short("9.6"), _lts("9.7")],
+}
 
 
 def _image_repo(ref: str) -> str:
@@ -8311,15 +8380,31 @@ def _image_tag(ref: str) -> str:
     return ref[i + 1:] if i > ref.rfind("/") else ""
 
 
+def engine_image(engine: str, ref: Any) -> bool:
+    return isinstance(ref, str) and engine in DB_ENGINES and _image_repo(ref) in {engine, "library/" + engine, "docker.io/library/" + engine}
+
+
+def image_engine(ref: Any) -> str:
+    return next((e for e in DB_ENGINES if engine_image(e, ref)), "")
+
+
+def image_major(engine: str, ref: Any) -> Major:
+    if not isinstance(ref, str) or engine not in DB_ENGINES:
+        return ZERO_MAJOR
+    tag = _image_tag(ref)
+    if engine in DB_SERIES_ENGINES:
+        m = _SERIES_TAG_RE.match(tag)
+        return Major(int(m.group(1)), int(m.group(2)), True) if m else ZERO_MAJOR
+    m = _PG_TAG_RE.match(tag)
+    return Major(int(m.group(1))) if m else ZERO_MAJOR
+
+
 def postgres_image(ref: Any) -> bool:
-    return isinstance(ref, str) and _image_repo(ref) in POSTGRES_REPOS
+    return engine_image("postgres", ref)
 
 
 def postgres_major(ref: Any) -> int:
-    if not isinstance(ref, str):
-        return 0
-    m = _PG_TAG_RE.match(_image_tag(ref))
-    return int(m.group(1)) if m else 0
+    return image_major("postgres", ref)[0]
 
 
 def pg_layout_path(m: int) -> str:
@@ -8328,6 +8413,76 @@ def pg_layout_path(m: int) -> str:
 
 def pg_data_for(m: int) -> str:
     return f"{PG_DATA_VERSIONED}/{m}/docker" if m >= 18 else PG_DATA_FLAT
+
+
+def engine_data_paths(engine: str) -> Tuple[str, ...]:
+    if engine == "postgres":
+        return (PG_DATA_FLAT, PG_DATA_VERSIONED)
+    return (MYSQL_DATA_PATH,) if engine in DB_SERIES_ENGINES else ()
+
+
+def engine_data_path(engine: str, m: Major) -> str:
+    return pg_layout_path(m[0]) if engine == "postgres" else MYSQL_DATA_PATH
+
+
+def _series_index(engine: str, m: Major) -> int:
+    return next((i for i, (s, _) in enumerate(ENGINE_SERIES.get(engine, [])) if s == m), -1)
+
+
+def _next_lts(engine: str, i: int) -> int:
+    ss = ENGINE_SERIES.get(engine, [])
+    return next((j for j in range(i + 1, len(ss)) if ss[j][1]), -1)
+
+
+def hop_allowed(engine: str, a: Major, b: Major) -> bool:
+    """templates.HopAllowed (design §2.6, P2-R3)."""
+    if engine == "postgres":
+        return not a[2] and not b[2] and b[0] in DATABASE_PAIRS["postgres"].get(a[0], [])
+    ia, ib = _series_index(engine, a), _series_index(engine, b)
+    if ia < 0 or ib <= ia:
+        return False
+    ss = ENGINE_SERIES[engine]
+    if engine == "mariadb":
+        return ib == ia + 1 or (ss[ia][1] and ss[ib][1] and ib == _next_lts(engine, ia))
+    if engine == "mysql":
+        if ss[ia][1]:
+            return ss[ib][1] and ib == _next_lts(engine, ia)
+        return ib == ia + 1 or ib == _next_lts(engine, ia)
+    return False
+
+
+def engine_path(engine: str, a: Major, b: Major, via: Any = None) -> Optional[List[Major]]:
+    """templates.EnginePath: the shortest chain of allowed hops (their
+    targets, b last), every intermediate accepted by via (None: any)."""
+    if hop_allowed(engine, a, b):
+        return [b]
+    if engine == "postgres":
+        return None
+    queue: List[Tuple[Major, List[Major]]] = [(a, [])]
+    seen = {a}
+    while queue:
+        m, path = queue.pop(0)
+        if len(path) >= MAX_HOPS:
+            continue
+        for c, _ in ENGINE_SERIES.get(engine, []):
+            if c in seen or b < c or not hop_allowed(engine, m, c):
+                continue
+            p = path + [c]
+            if c == b:
+                return p
+            if via is not None and not via(c):
+                continue
+            seen.add(c)
+            queue.append((c, p))
+    return None
+
+
+def _hop_rules_text(engine: str) -> str:
+    if engine == "postgres":
+        return "supported: " + _pairs_text(engine)
+    if engine == "mariadb":
+        return "MariaDB upgrades to the next release series, or from an LTS to the next LTS"
+    return "MySQL upgrades from an LTS to the next LTS, or from an innovation release to the next one or the next LTS"
 
 
 def _gq(s: Any) -> str:
@@ -8396,30 +8551,47 @@ def database_errors(manifest: Dict[str, Any], compose: Dict[str, Any], complete:
             return [f"{at}: service {_gq(name)} is listed twice"]
         listed.add(name)
         at = f"{at} ({name})"
-        engine, major = d.get("engine"), d.get("major") or 0
-        if engine != "postgres":
-            return [f"{at}: engine {_gq(engine)} is not supported (postgres)"]
-        method = d.get("method") or "pg_upgrade"
-        if method != "pg_upgrade":
-            return [f"{at}: method {_gq(method)} is not supported (pg_upgrade)"]
+        # The Hub refuses an unquoted float (or any non-major) at load.
+        raw_majors = [d.get("major", 0)] + list(d.get("runs_with") or []) + list(d.get("upgrade_from") or [])
+        for rm in raw_majors:
+            if parse_major(rm) is None:
+                return [f"{at}: {rm!r} is not a major: write a release series quoted (\"8.4\")"]
+        engine = d.get("engine")
+        major = parse_major(d.get("major", 0)) or ZERO_MAJOR
+        if engine not in DB_ENGINES:
+            return [f"{at}: engine {_gq(engine)} is not supported ({', '.join(DB_ENGINES)})"]
+        ename = DB_ENGINE_NAMES[engine]
+        method = d.get("method") or DB_ENGINE_METHODS[engine]
+        if method != DB_ENGINE_METHODS[engine]:
+            return [f"{at}: method {_gq(method)} is not supported ({DB_ENGINE_METHODS[engine]})"]
         image = svc.get("image")
-        if not postgres_image(image):
-            return [f"{at}: its image {_gq(image)} is not a postgres image (docker.io/library/postgres)"]
-        got = postgres_major(image)
-        if got == 0 or got != major:
+        if not engine_image(engine, image):
+            return [f"{at}: its image {_gq(image)} is not a {engine} image (docker.io/library/{engine})"]
+        series = engine in DB_SERIES_ENGINES
+        runs_with = [parse_major(x) for x in (d.get("runs_with") or [])] or [major]
+        upgrade_from = [parse_major(x) for x in (d.get("upgrade_from") or [])]
+        for mj in [major] + [parse_major(x) for x in (d.get("runs_with") or [])] + upgrade_from:
+            if mj[2] != series:
+                if series:
+                    return [f"{at}: {ename} majors are release series, written quoted (\"8.4\"), not {mj}"]
+                return [f"{at}: {ename} majors are numbers, not {mj}"]
+        got = image_major(engine, image)
+        if got == ZERO_MAJOR or got != major:
             return [f"{at}: major {major} doesn't match its image {_gq(image)}"]
+        if series and _series_index(engine, major) < 0:
+            return [f"{at}: {ename} {major} is not a release series the Hub knows"]
         vol, data_path = d.get("volume") or "", d.get("data_path") or ""
         if not vol or vol not in volumes:
             return [f"{at}: volume {_gq(vol)} is not one of the template's named volumes"]
         if not any(s == vol and _clean(t) == data_path for s, t in _mounts(svc.get("volumes"))):
             return [f"{at}: the service doesn't mount volume {_gq(vol)} at data_path {_gq(data_path)}"]
-        if data_path != pg_layout_path(major):
-            return [f"{at}: PostgreSQL {major}'s data_path must be {pg_layout_path(major)} (the official image's layout)"]
-        pgdata = _env_value(svc.get("environment"), "PGDATA")
-        if pgdata is not None and pgdata != pg_data_for(major):
-            return [f"{at}: PGDATA must be {pg_data_for(major)} (or unset)"]
-        runs_with = d.get("runs_with") or [major]
-        upgrade_from = d.get("upgrade_from") or []
+        want = engine_data_path(engine, major)
+        if data_path != want:
+            return [f"{at}: {ename} {major}'s data_path must be {want} (the official image's layout)"]
+        if engine == "postgres":
+            pgdata = _env_value(svc.get("environment"), "PGDATA")
+            if pgdata is not None and pgdata != pg_data_for(major[0]):
+                return [f"{at}: PGDATA must be {pg_data_for(major[0])} (or unset)"]
         if major not in runs_with:
             return [f"{at}: runs_with must contain major {major}"]
         for rw in runs_with:
@@ -8427,15 +8599,15 @@ def database_errors(manifest: Dict[str, Any], compose: Dict[str, Any], complete:
                 return [f"{at}: runs_with {rw} is newer than major {major}"]
             if rw != major and rw not in upgrade_from:
                 return [f"{at}: runs_with {rw} is neither major nor in upgrade_from"]
-        seen: Set[int] = set()
+        seen: Set[Major] = set()
         for f in upgrade_from:
             if f in seen:
                 return [f"{at}: upgrade_from lists {f} twice"]
             seen.add(f)
-            if f >= major:
+            if not f < major:
                 return [f"{at}: upgrade_from {f} must be older than major {major}"]
-            if major not in DATABASE_PAIRS.get(engine, {}).get(f, []):
-                return [f"{at}: there is no upgrade path from PostgreSQL {f} to {major} (supported: {_pairs_text(engine)})"]
+            if engine_path(engine, f, major, lambda c: c in upgrade_from) is None:
+                return [f"{at}: there is no upgrade path from {ename} {f} to {major} ({_hop_rules_text(engine)})"]
         for c in d.get("clients") or []:
             cs = services.get(c)
             if not isinstance(cs, dict):
@@ -8456,11 +8628,12 @@ def database_errors(manifest: Dict[str, Any], compose: Dict[str, Any], complete:
         return []
     for n in sorted(services):
         s = services[n]
-        if n in listed or not isinstance(s, dict) or not postgres_image(s.get("image")):
+        e = image_engine(s.get("image")) if isinstance(s, dict) else ""
+        if n in listed or not e:
             continue
         for src, tgt in _mounts(s.get("volumes")):
-            if _named_volume(src) and _clean(tgt) in (PG_DATA_FLAT, PG_DATA_VERSIONED):
-                return [f"service {_gq(n)} runs PostgreSQL with a data volume: declare it in databases"]
+            if _named_volume(src) and _clean(tgt) in engine_data_paths(e):
+                return [f"service {_gq(n)} runs {DB_ENGINE_NAMES[e]} with a data volume: declare it in databases"]
         if s.get("image") in server_images and n not in client_of:
             return [f"service {_gq(n)} uses the image of database {server_images[s.get('image')]}: list it in that database's clients"]
     return []
