@@ -67,8 +67,6 @@ fi
 CATALOG=$(curl -fsSL "https://raw.githubusercontent.com/porelli/portcullis-hub/$REF/internal/dbupgrade/catalog.json")
 MYSQL_SH=$(curl -fsSL "https://raw.githubusercontent.com/porelli/portcullis-hub/$REF/internal/dbupgrade/mysql.sh")
 
-declare -A ENGINE
-for m in "${MOVED[@]}"; do read -r svc _ _ _ e _ <<<"$m"; ENGINE[$svc]="$e"; done
 
 # sql_in <container> <query>: MariaDB / MySQL as the image's root (or,
 # without a root password, its MARIADB_USER / MYSQL_USER), the password
