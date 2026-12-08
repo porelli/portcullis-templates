@@ -4500,7 +4500,7 @@ class AITests(Case):
             ("unknown trigger names all six", "companion", ["when: [start, settings_change]", "when: [boot]"], [],
              'when "boot" must be start, settings_change, membership_change, credential_change, ai or vpn'),
             ("empty when names all six", "companion", ["when: [start, settings_change]", "when: []"], [],
-             "start, settings_change, membership_change, credential_change, db_upgraded, ai, vpn"),
+             "start, settings_change, membership_change, credential_change, ai, vpn, db_upgraded"),
             ("option delivers to an ai hook", "companion", ["delivery: [{hook: apply}]", "delivery: [{hook: mcp-mint}]"], [],
              "hook mcp-mint is an ai hook (when: [ai]): no option delivers to it"),
             ("reload names an ai hook", "companion", ["settings:\n", "reload: {hook: mcp-mint}\nsettings:\n"], [],

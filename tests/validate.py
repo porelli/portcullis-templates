@@ -6113,7 +6113,7 @@ class _SpecCheck:
                 problems.append("user contains control characters")
             when = h.get("when") or []
             if not when:
-                problems.append("when must list at least one trigger (start, settings_change, membership_change, credential_change, db_upgraded, ai, vpn)")
+                problems.append("when must list at least one trigger (start, settings_change, membership_change, credential_change, ai, vpn, db_upgraded)")
             for tr in when:
                 if tr not in HOOK_TRIGGERS:
                     problems.append(f"when {json.dumps(scalar_text(tr))} must be start, settings_change, membership_change, "
