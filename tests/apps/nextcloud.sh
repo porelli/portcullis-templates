@@ -892,7 +892,7 @@ export NEXTCLOUD_FULLTEXT_SEARCH=on COMPOSE_PROFILES=db-postgres,fts
 compose_up "$APP_ID"
 ES_C=portcullis-nextcloud-search-1
 IX_C=portcullis-nextcloud-search-indexer-1
-if nc_configured && docker logs "$C" 2>&1 | grep -q 'portcullis: full-text search configured'; then
+if nc_configured && grep -q 'portcullis: full-text search configured' <<<"$(docker logs "$C" 2>&1)"; then
   pass "setup.sh installed and configured the full-text search apps"
 else
   fail "setup.sh did not configure full-text search"
@@ -995,7 +995,9 @@ index_now() {
 # wait_indexer_log TEXT: the current indexer container logged TEXT.
 wait_indexer_log() {
   for _ in $(seq 1 60); do
-    docker logs "$IX_C" 2>&1 | grep -qF "$1" && return 0
+    # A here-string, not a pipe into grep -q: under pipefail grep's early
+    # exit (SIGPIPE for docker logs) would read as "not found".
+    grep -qF -- "$1" <<<"$(docker logs "$IX_C" 2>&1)" && return 0
     sleep 5
   done
   return 1
@@ -1065,19 +1067,20 @@ section "Full-text search: secrets"
 for s in NEXTCLOUD_SEARCH_PASSWORD NEXTCLOUD_SEARCH_ADMIN_PASSWORD; do
   leak=
   for c in $(docker ps -aq --filter label=com.docker.compose.project=portcullis); do
-    docker logs "$c" 2>&1 | grep -qFf <(printf '%s\n' "${!s}") && leak="$leak $(docker inspect -f '{{.Name}}' "$c")"
+    # Here-strings, not pipes into grep -q (pipefail + SIGPIPE would hide a match).
+    grep -qFf <(printf '%s\n' "${!s}") <<<"$(docker logs "$c" 2>&1)" && leak="$leak $(docker inspect -f '{{.Name}}' "$c")"
   done
   [ -z "$leak" ] && pass "$s appears in no container log" || fail "$s is in the logs of$leak"
   # Command lines of every process in nextcloud and the indexer.
   for c in "$C" "$IX_C"; do
-    if docker exec "$c" sh -c 'cat /proc/[0-9]*/cmdline 2>/dev/null | tr "\0" " "' | grep -qFf <(printf '%s\n' "${!s}"); then
+    if grep -qFf <(printf '%s\n' "${!s}") <<<"$(docker exec "$c" sh -c 'cat /proc/[0-9]*/cmdline 2>/dev/null | tr "\0" " "')"; then
       fail "$s is on a command line in $c"
     else
       pass "$s on no command line in $c"
     fi
   done
 done
-if occ config:list fulltextsearch_elasticsearch 2>/dev/null | grep -qFf <(printf '%s\n' "$NEXTCLOUD_SEARCH_PASSWORD"); then
+if grep -qFf <(printf '%s\n' "$NEXTCLOUD_SEARCH_PASSWORD") <<<"$(occ config:list fulltextsearch_elasticsearch 2>/dev/null)"; then
   fail "occ config:list shows the Elasticsearch password"
 else
   pass "the Elasticsearch address is stored sensitive (masked in occ config:list)"
