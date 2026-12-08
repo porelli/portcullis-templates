@@ -193,6 +193,10 @@ if [ "$APP_STARTS" = 1 ]; then
   if wait_app "$APP" 300; then pass "the new version runs healthy on the upgraded data"; else fail "the new version isn't healthy on the upgraded data"; fi
 fi
 
-# Fresh volumes for the app's own test.
-COMPOSE_IGNORE_ORPHANS=true docker compose -p portcullis -f "$(_find_compose "$APP")" --project-directory "$PROJECT_DIR" --env-file "$PROJECT_DIR/.env" --profile '*' down -v >/dev/null 2>&1 || true
+# Fresh volumes for the app's own test: the project down (with the
+# template's env, as compose_down exports it) and its volumes removed.
+compose_down "$APP" >/dev/null 2>&1 || true
+for key in $(python3 -c 'import sys, yaml; print(" ".join((yaml.safe_load(open(sys.argv[1])) or {}).get("volumes") or {}))' "$APP/compose.yml"); do
+  docker volume rm -f "portcullis_$key" >/dev/null 2>&1 || true
+done
 report

@@ -137,7 +137,13 @@ if [ "$(docker inspect -f '{{.State.Health.Status}}' "portcullis-${SERVICE}-1" 2
 else
   fail "mealie not healthy"
 fi
-out=$(via_traefik "$HOST" /api/app/about)
+# Traefik adds the router once it has seen the container healthy (its
+# Docker provider polls): a few seconds after the health check passes.
+for _ in $(seq 1 15); do
+  out=$(via_traefik "$HOST" /api/app/about)
+  [ "${out%% *}" = 200 ] && break
+  sleep 2
+done
 if [ "${out%% *}" = 200 ]; then
   pass "https://$HOST/api/app/about -> 200 via Traefik"
 else
