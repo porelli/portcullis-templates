@@ -208,6 +208,13 @@ updates:
       # the request (URL_REQUEST_DELEGATE_CERTIFICATE_REQUESTED -> CANCELLED);
       # page loads on the same host continue without a certificate. Chromium's
       # behaviour, not the test's or Home Assistant's (granting
-      # local-network-access changed nothing). Re-check on the next release.
+      # local-network-access changed nothing). HA follow-ups 7 (2026-12-08):
+      # the full Chromium in new headless (run 47950251296) and headed under
+      # xvfb (run 47954003959) fail the same way, with no certificate
+      # installed: real Chrome 158 users hit it on websocket apps behind
+      # `default`-tier hosts. No core TLS change avoids it without breaking
+      # certificate sign-in on those hosts or the shared `default` name
+      # (WebKit's 421s); upstream Chromium report drafted. Re-check on the
+      # next release.
       - dependency-name: "playwright"
         versions: [">= 1.65, < 1.66"]
