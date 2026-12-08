@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Test: Samba (router-less file sharing over hardened SMB3, contract
-# §13.17, §13.19): per-person Home shares and the shares records (as many as
+# §13.17, §13.20): per-person Home shares and the shares records (as many as
 # the admin adds, each with readers and writers, read-only, Time Machine and
 # an IP filter). No Hub in templates CI: the test writes what the Hub would
 # — the tsv people file (record lines with the Hub-derived @ fields,

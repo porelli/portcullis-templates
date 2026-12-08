@@ -3347,7 +3347,7 @@ DENIED_DEVICE_DIRS = ("/dev/shm", "/dev/pts", "/dev/mqueue")
 RECORDS_MAX_ITEMS, RECORD_LABEL_MAX, RESERVED_MAX, RESERVED_LEN_MAX = 256, 32, 32, 64
 RECORD_FIELD_TYPES = {"string", "int", "size", "duration", "bool", "enum", "multi_enum", "list", "group", "groups", "user",
                       "users", "path", "secret", "device"}
-NUMBERED_SERIES_TEXT = "a numbered series of settings: use a records option (§13.19)"
+NUMBERED_SERIES_TEXT = "a numbered series of settings: use a records option (§13.20)"
 USERNAME_RE = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 GROUP_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
 HOSTNAME_RE = re.compile(r"([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
@@ -3357,7 +3357,7 @@ BUILTIN_TYPES = {"string", "int", "size", "duration", "bool", "enum", "multi_enu
                  "secret", "group", "groups", "user", "users", "person_secret", "person_id", "verified_email"}
 PERSON_TYPES = ("person_secret", "person_id", "verified_email")   # file sharing (§13.2) + verified_email (Firefox own accounts): one value per person, set by the Hub
 OLD_TYPES = {"text": "use string", "boolean": "use bool", "select": "use enum (options: [{value, label}])",
-             "paths": "use path (one option per directory)", "table": "use records (§13.19)"}
+             "paths": "use path (one option per directory)", "table": "use records (§13.20)"}
 SCOPES = ("instance", "person", "group", "person_entered")
 PERSON_ENTERED_TYPES = {"string", "int", "bool", "enum"}
 PERSON_ENTERED_MAX_LEN = 256
@@ -5321,7 +5321,7 @@ class FolderCheck:
         (sorted) whose compose user: gid or group_add reads it."""
         targets: Dict[str, Set[str]] = {}
         opts = list(self.options)
-        for rec in self.options:   # record path fields join like options (§13.19)
+        for rec in self.options:   # record path fields join like options (§13.20)
             if rec.get("type") == "records" and isinstance(rec.get("record"), dict):
                 opts += [f for f in rec["record"].get("fields") or [] if isinstance(f, dict)]
         for o in opts:
@@ -6223,7 +6223,7 @@ class _SpecCheck:
                     if not n:
                         continue
                     if "{" in n:
-                        raise _Refuse(f"env name {json.dumps(n)}: numbered env series are gone: use a records option with device or path fields (§13.19)")
+                        raise _Refuse(f"env name {json.dumps(n)}: numbered env series are gone: use a records option with device or path fields (§13.20)")
                 for n in option_env_names(o):
                     if not ENV_KEY_RE.fullmatch(n):
                         raise _Refuse(f"env name {json.dumps(n)} must match ^{ENV_KEY_RE.pattern}$")
@@ -6268,10 +6268,10 @@ class _SpecCheck:
         if o.get("type") == "records":
             return self.records(o)
         if o.get("type") == "device":
-            raise _Refuse("type device is for record fields only (a records option's fields, §13.19)")
+            raise _Refuse("type device is for record fields only (a records option's fields, §13.20)")
         fo = o.get("folder") if isinstance(o.get("folder"), dict) else {}
         if _str(fo, "read_only_from"):
-            raise _Refuse("folder.read_only_from is for record fields only (§13.19)")
+            raise _Refuse("folder.read_only_from is for record fields only (§13.20)")
         if o.get("folder_only") and o.get("type") != "path":
             raise _Refuse("folder_only is for path options")
         if _has(o, "render"):
@@ -6327,7 +6327,7 @@ class _SpecCheck:
         if scope == "person" and not _str(o, "resolve"):
             raise _Refuse("scope person needs resolve (how a person's rows combine: max, min, priority, union, intersection, any or all)")
 
-    # records (§13.19), as templates/records.go
+    # records (§13.20), as templates/records.go
 
     RECORDS_OPTION_ONLY = ("required", "default", "privileged", "setup", "fixed_after_start", "profiles", "group_values",
                            "resolve", "resolve_choices", "self_visible", "admin_override", "unique", "requires",
@@ -9077,7 +9077,7 @@ def runtime_compat(t: Template, rt: str, env: Optional[Dict[str, str]] = None, p
 
 def _device_field_service(t: Template, svc: str) -> bool:
     """deviceFieldService: a records option has a device field targeting
-    service svc (contracts §13.19): degraded ("device slots")."""
+    service svc (contracts §13.20): degraded ("device slots")."""
     for o in setting_options(t.manifest if isinstance(t.manifest, dict) else {}):
         rec = o.get("record") if o.get("type") == "records" else None
         for f in (rec.get("fields") or []) if isinstance(rec, dict) else []:

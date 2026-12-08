@@ -109,7 +109,7 @@ jobs:
 
       # tests/records_vectors.json is the Hub's
       # internal/templates/testdata/records_vectors.json byte for byte (the
-      # records rules, contracts §13.19): both validators judge them alike.
+      # records rules, contracts §13.20): both validators judge them alike.
       - name: Records vectors match the Hub
         env:
           REF: ${{ github.head_ref || github.ref_name }}

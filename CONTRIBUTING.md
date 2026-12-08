@@ -590,7 +590,7 @@ the converge script are the template's.
   `joins_group: template`; `uid_from` is refused next to a compose `user:`).
 - **Data files** may be `format: tsv` (no `secret` options or secret
   record fields in them). Samba's shares are a `records` option (contracts
-  §13.19): `record.requires_any` and `render: {expand_members: true}` on
+  §13.20): `record.requires_any` and `render: {expand_members: true}` on
   its group fields.
 - **Reserved variables.** `${PORTCULLIS_LOCAL_NETWORKS}` only in exactly
   that form (no default or alternate); `${PORTCULLIS_FOLDER_GID_<KEY>}` only

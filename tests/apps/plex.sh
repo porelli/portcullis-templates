@@ -10,7 +10,7 @@ section "Plex"
 
 APP_ID=plex
 
-# Static: the libraries are a records option (contracts §13.19): each
+# Static: the libraries are a records option (contracts §13.20): each
 # folder read-only at /data/libraries/<id>, the base a small tmpfs.
 LIB=$(yq -r '.settings.options[] | select(.key == "libraries") | [.type, (.record.fields[] | select(.key == "folder") | .target.mount), (.record.fields[] | select(.key == "folder") | .folder.access)] | join("|")' "$(dirname "$(_find_compose "$APP_ID")")/manifest.yaml")
 if [ "$LIB" = "records|/data/libraries/{id}|read" ]; then pass "libraries: records, read-only at /data/libraries/{id}"; else fail "libraries: $LIB"; fi

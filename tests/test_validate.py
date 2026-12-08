@@ -811,7 +811,7 @@ class TestRealTemplates(unittest.TestCase):
             pats = []
             opts = list(m["settings"]["options"])
             for o in m["settings"]["options"]:
-                if o.get("type") == "records":   # device fields (§13.19)
+                if o.get("type") == "records":   # device fields (§13.20)
                     opts += o["record"]["fields"]
             for o in opts:
                 p = (o.get("items") or {}).get("pattern") if o.get("type") == "list" else o.get("pattern")
@@ -3238,7 +3238,7 @@ class TestFolders(Case):
             opts = []
             for o in ((m.get("settings") or {}).get("options") or []):
                 opts.append(o)
-                if o.get("type") == "records":   # record path fields (§13.19)
+                if o.get("type") == "records":   # record path fields (§13.20)
                     opts += [dict(f, key=o["key"] + "." + f["key"]) for f in o["record"]["fields"]]
             for o in opts:
                 if o.get("type") != "path":
@@ -5899,7 +5899,7 @@ class MailTests(Case):
 
 
 class TestRecordsVectors(Case):
-    """tests/records_vectors.json: the records rules (contracts §13.19, R8)
+    """tests/records_vectors.json: the records rules (contracts §13.20, R8)
     case for case with the Hub's templates.TestRecordsVectors. The Hub's
     internal/templates/testdata/records_vectors.json is the byte copy
     (lint.yml compares them)."""

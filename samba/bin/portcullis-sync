@@ -1,6 +1,6 @@
 #!/bin/sh
 # portcullis-sync: converge Samba to the Hub's desired state (contract
-# §13.17, §13.19): the per-person Home share and the shares records (as
+# §13.17, §13.20): the per-person Home share and the shares records (as
 # many as the admin adds, each with its own folder, groups, read-only,
 # owner, Time Machine and IP filter). Unit tests in
 # tests/sync/test_portcullis_sync.sh.
@@ -488,7 +488,7 @@ else
   log "$TREE isn't a directory: no $LABEL folders served"
 fi
 
-# ── shares (records, §13.17, §13.19) ─────────────────────────
+# ── shares (records, §13.17, §13.20) ─────────────────────────
 # served: user<TAB>share<TAB><record id>|Home<TAB>rw|ro<TAB>policy (Home:
 # a per-person folder; policy: the share's effective path, force user,
 # hosts allow, Time Machine, read-only and limit). A reduction ends the

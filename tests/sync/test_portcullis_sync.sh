@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034 # variables used inside eval'd checks
-# Unit tests of portcullis-sync (contract §13.17, §13.19), the Samba
+# Unit tests of portcullis-sync (contract §13.17, §13.20), the Samba
 # template's converge script: Home, the shares records, Time Machine shares. Every tool the script calls that
 # changes the system or needs Samba is a stub on PATH that records its argv
 # (one line per call in $LOG); the file system is a scratch tree the script
@@ -786,7 +786,7 @@ test_name_refused_subjects() {
   check '! report | grep -q "\"subject\":\"alice\""' "no person refusal for alice"
 }
 
-# ── shares (records, §13.19) ─────────────────────────────────
+# ── shares (records, §13.20) ─────────────────────────────────
 samba_env() {  # samba_env <id>...: each record's folder mounted at /shares/<id>
   local id
   for id in "$@"; do
