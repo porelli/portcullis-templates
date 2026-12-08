@@ -45,6 +45,17 @@ index_state() {
   esac
 }
 
+# reset_index: occ fulltextsearch:reset empties the index and the
+# framework's record of what was indexed (so the next pass indexes every
+# file again). It asks twice (y/N, then the action typed out) and answers
+# "aborted." with exit 0 under --no-interaction, so the answers go on its
+# stdin and its "done." is required.
+reset_index() {
+  _out=$(printf 'y\nreset ALL ALL\n' | php /var/www/html/occ --no-ansi fulltextsearch:reset 2>&1) || { printf '%s\n' "$_out" >&2; return 1; }
+  printf '%s\n' "$_out" | grep -qx 'done.' || { printf '%s\n' "$_out" >&2; return 1; }
+  echo "portcullis: search index reset"
+}
+
 while :; do
   # Not ready yet (installing, upgrading, the apps not enabled yet): look
   # again in 30 s rather than at the next round.
@@ -55,7 +66,7 @@ while :; do
   state=$(index_state)
   if [ "$(appval fts_rebuild)" = 1 ] || [ "$state" = missing ]; then
     echo "portcullis: rebuilding the search index ($( [ "$state" = missing ] && echo 'the index is missing' || echo 'search was off'))"
-    if occ fulltextsearch:reset && occ config:app:delete portcullis fts_initial_done >/dev/null \
+    if reset_index && occ config:app:delete portcullis fts_initial_done >/dev/null \
         && occ config:app:delete portcullis fts_rebuild >/dev/null; then
       state=present
     else

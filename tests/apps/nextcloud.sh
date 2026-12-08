@@ -1120,7 +1120,7 @@ export NEXTCLOUD_FULLTEXT_SEARCH=on COMPOSE_PROFILES=db-postgres,fts
 compose_up "$APP_ID"
 nc_configured || fail "on again: setup.sh did not finish"
 NC_IP=$(app_container_ip "$APP_ID" nextcloud)
-if wait_indexer_log 'rebuilding the search index (search was off)' && wait_indexer_log 'initial indexing complete' && wait_initial_done; then
+if wait_indexer_log 'rebuilding the search index (search was off)' && wait_indexer_log 'portcullis: search index reset' && wait_indexer_log 'initial indexing complete' && wait_initial_done; then
   pass "on again: the indexer rebuilt the index"
 else
   fail "on again: no rebuild"
@@ -1135,7 +1135,7 @@ docker volume rm portcullis_nextcloud-search-data >/dev/null
 compose_up "$APP_ID"
 nc_configured || fail "lost index: setup.sh did not finish"
 NC_IP=$(app_container_ip "$APP_ID" nextcloud)
-if wait_indexer_log 'rebuilding the search index (the index is missing)' && wait_indexer_log 'initial indexing complete' && wait_initial_done; then
+if wait_indexer_log 'rebuilding the search index (the index is missing)' && wait_indexer_log 'portcullis: search index reset' && wait_indexer_log 'initial indexing complete' && wait_initial_done; then
   pass "lost index: the indexer rebuilt it"
 else
   fail "lost index: no rebuild"
