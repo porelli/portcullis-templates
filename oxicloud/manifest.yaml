@@ -99,7 +99,9 @@ ai:
 databases:
   - service: oxicloud-db
     engine: postgres
-    major: 17
+    major: 18
     volume: oxicloud-db-data
-    data_path: /var/lib/postgresql/data
+    data_path: /var/lib/postgresql
+    runs_with: [17, 18]
+    upgrade_from: [17]
     clients: [oxicloud-init]

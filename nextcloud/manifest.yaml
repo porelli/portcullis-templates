@@ -328,7 +328,9 @@ ai:
 databases:
   - service: nextcloud-postgres
     engine: postgres
-    major: 17
+    major: 18
     volume: nextcloud-postgres-data
-    data_path: /var/lib/postgresql/data
+    data_path: /var/lib/postgresql
+    runs_with: [17, 18]
+    upgrade_from: [17]
     database_only_backup: true

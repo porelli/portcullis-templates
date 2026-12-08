@@ -199,7 +199,9 @@ hooks:
 databases:
   - service: gitea-db
     engine: postgres
-    major: 16
+    major: 18
     volume: gitea-db-data
-    data_path: /var/lib/postgresql/data
+    data_path: /var/lib/postgresql
+    runs_with: [16, 18]
+    upgrade_from: [16]
     clients: [gitea-auth]
