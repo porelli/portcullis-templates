@@ -138,7 +138,7 @@ auth:
 
     **Upgrades:** the image is pinned; Nextcloud only upgrades one major version at a time, so step through every major (e.g. 33 → 34 → 35) and never skip one. Keep `nextcloud` and `nextcloud-cron` on the same image.
 
-    **Database:** chosen at setup (PostgreSQL on `nextcloud-postgres`, the default, MySQL / MariaDB on `nextcloud-mariadb`, each under its own compose profile, or SQLite in the data volume) and fixed after the first start. Switching means a new instance with the other choice and moving the data across (e.g. with Nextcloud's `occ db:convert-type`). Never bump the database servers' major versions in place.
+    **Database:** chosen at setup (PostgreSQL on `nextcloud-postgres`, the default, MySQL / MariaDB on `nextcloud-mariadb`, each under its own compose profile, or SQLite in the data volume) and fixed after the first start. Switching means a new instance with the other choice and moving the data across (e.g. with Nextcloud's `occ db:convert-type`). The PostgreSQL server's major is upgraded by the Hub (the instance's Database card); never bump the MariaDB server's major in place.
 
     **Settings:** the default storage quota and the trash retention are applied live through `occ` by the `apply-settings` hook (`apply-settings.php`, run by the Hub as `www-data` in the nextcloud container at start and after every save; idempotent, exits non-zero on any `occ` failure). Quotas set per user in Nextcloud's Users page still win over the default.
 
@@ -320,3 +320,15 @@ ai:
         # a share stays (confirmed): its answer carries nothing but the id.
         never: ["nc_share_create", "nc_share_create_public_link", "nc_share_update",
                 "nc_share_list", "nc_share_get"]
+
+# The database servers this template bundles (contract §13.19): the Hub
+# upgrades their data when a version moves a major. Accepting a new major:
+# bump major, list the old one in upgrade_from, keep runs_with honest
+# (docs: manifest reference, databases).
+databases:
+  - service: nextcloud-postgres
+    engine: postgres
+    major: 17
+    volume: nextcloud-postgres-data
+    data_path: /var/lib/postgresql/data
+    database_only_backup: true

@@ -125,6 +125,7 @@ jobs:
     outputs:
       apps: ${{ steps.filter.outputs.apps }}
       cache_apps: ${{ steps.cache-apps.outputs.apps }}
+      dbupgrade_apps: ${{ steps.dbupgrade.outputs.apps }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -191,6 +192,20 @@ jobs:
             esac
             if [ -f "$dir/compose.yml" ]; then echo "$dir"; fi
           done | sort -u | emit
+
+      # Templates whose PostgreSQL server moves a major against the base
+      # (tests/db_major_guard.py, contract §13.19): their test job runs the
+      # database upgrade test first (tests/dbupgrade.sh). Reads files only.
+      - name: Database upgrade tests
+        id: dbupgrade
+        env:
+          BASE: ${{ needs.gate.outputs.base }}
+        run: |
+          set -euo pipefail
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then echo "apps=[]" >> "$GITHUB_OUTPUT"; exit 0; fi
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --disable-pip-version-check --quiet -r tests/requirements.txt
+          "$RUNNER_TEMP/venv/bin/python" tests/db_major_guard.py "$BASE" | sed -n '/^upgrade-tests:$/,$p' | tail -n +2 | jq -R . | jq -sc 'map(select(length > 0))' | sed 's/^/apps=/' | tee -a "$GITHUB_OUTPUT"
 
       # Push to main only: changed apps whose test boots the template (the
       # ones with images to cache, see tests/app-images.sh). Reads files only.
@@ -772,6 +787,23 @@ jobs:
             echo "::add-mask::$val"
             echo "$key=$val" >> "$GITHUB_ENV"
           done
+
+      # A PostgreSQL major move (contract §13.19): the base version seeded,
+      # its data upgraded by the Hub's pinned helper, the new version on it.
+      - name: "Database upgrade: ${{ matrix.app }}"
+        if: contains(fromJson(needs.changes.outputs.dbupgrade_apps), matrix.app)
+        env:
+          PROJECT_DIR: ${{ github.workspace }}/core
+          TEMPLATES_DIR: ${{ github.workspace }}
+          APP: ${{ matrix.app }}
+          BASE: ${{ needs.gate.outputs.base }}
+        run: |
+          set -euo pipefail
+          [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::no base sha"; exit 1; }
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --disable-pip-version-check --quiet -r tests/requirements.txt
+          PATH="$RUNNER_TEMP/venv/bin:$PATH" bash tests/dbupgrade.sh "$APP" "$BASE"
 
       - name: "Test: ${{ matrix.app }}"
         env:
