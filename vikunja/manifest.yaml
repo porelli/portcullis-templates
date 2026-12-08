@@ -111,3 +111,15 @@ ai:
     name: "democratize-technology/vikunja-mcp"
     source: "https://github.com/democratize-technology/vikunja-mcp"
     note: "community, 113★, API token (surveyed 2026-11-06)"
+
+# The database servers this template bundles (contract §13.19): the Hub
+# upgrades their data when a version moves a major. Accepting a new major:
+# bump major, list the old one in upgrade_from, keep runs_with honest
+# (docs: manifest reference, databases).
+databases:
+  - service: vikunja-db
+    engine: postgres
+    major: 17
+    volume: vikunja-db-data
+    data_path: /var/lib/postgresql/data
+    clients: [vikunja-perms]

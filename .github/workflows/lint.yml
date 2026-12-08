@@ -107,6 +107,35 @@ jobs:
           curl -fsSL "https://raw.githubusercontent.com/porelli/portcullis-hub/$hub_ref/internal/templates/testdata/placement_vectors.json" -o /tmp/hub_placement_vectors.json
           cmp tests/placement_vectors.json /tmp/hub_placement_vectors.json
 
+      # Database vectors (the databases: block's rules, contract §13.19) must
+      # match the Hub's copy. Same-named branch if it exists, else main.
+      - name: Database vectors match the Hub
+        env:
+          REF: ${{ github.head_ref || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --heads https://github.com/porelli/portcullis-hub.git "refs/heads/$REF" >/dev/null 2>&1; then
+            hub_ref="$REF"
+          else
+            hub_ref="main"
+          fi
+          echo "Checking dbupgrade_vectors.json against portcullis-hub branch: $hub_ref"
+          curl -fsSL "https://raw.githubusercontent.com/porelli/portcullis-hub/$hub_ref/internal/templates/testdata/dbupgrade_vectors.json" -o /tmp/hub_dbupgrade_vectors.json
+          cmp tests/dbupgrade_vectors.json /tmp/hub_dbupgrade_vectors.json
+
+      # db-major-guard (contract §13.19): a PR that moves a database
+      # server's major says how the Hub upgrades instances' data (its
+      # databases: entry); Test Apps then runs that template's upgrade test.
+      - name: db-major-guard
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::no base sha"; exit 1; }
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python tests/db_major_guard.py "$BASE"
+
       # tests/svg_vectors.json is the Hub's internal/svgsafe/testdata/vectors.json
       # byte for byte (the logo lint, contract §3): both lints refuse the same logos.
       - name: SVG vectors match the Hub

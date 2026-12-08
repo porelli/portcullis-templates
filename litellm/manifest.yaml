@@ -65,3 +65,14 @@ tests:
 # AI support (contracts §3.2): why the AI can't act in this app.
 ai:
   unsupported: "A model gateway: add it as a model provider in Hub Settings → AI instead"
+
+# The database servers this template bundles (contract §13.19): the Hub
+# upgrades their data when a version moves a major. Accepting a new major:
+# bump major, list the old one in upgrade_from, keep runs_with honest
+# (docs: manifest reference, databases).
+databases:
+  - service: litellm-db
+    engine: postgres
+    major: 16
+    volume: litellm-db-data
+    data_path: /var/lib/postgresql/data

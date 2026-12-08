@@ -164,6 +164,12 @@
       "description": "Contracts §3 (NEW, apps): compose services that run once and exit (a setup or migration container). The Hub counts a job's container done when it exited 0 and failed when it exited non-zero. A service another one depends on with condition: service_completed_successfully is a job without being listed. Each entry is a compose service, listed once, with no Traefik router (tests/validate.py check_setup).",
       "type": "array",
       "items": {"$ref": "#/$defs/serviceName"}
+    },
+    "databases": {
+      "description": "Contracts §13.19 (NEW, database upgrades): the database servers the template bundles, so the Hub can upgrade their data when a version moves a major. tests/validate.py check_databases = the Hub's internal/templates/databases.go (shared vectors tests/dbupgrade_vectors.json).",
+      "type": "array",
+      "maxItems": 8,
+      "items": {"$ref": "#/$defs/database"}
     }
   },
   "allOf": [
@@ -905,6 +911,25 @@
         "on_membership_change": {"description": "restart | reload | hook | none (default none).", "type": "string"}
       }
     },
+    "database": {
+      "description": "One database service (contracts §13.19).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["service", "engine", "major", "volume", "data_path"],
+      "properties": {
+        "service": {"$ref": "#/$defs/serviceName"},
+        "engine": {"description": "postgres (more engines with later plans).", "enum": ["postgres"]},
+        "major": {"description": "The major this version runs: the image tag's leading number.", "type": "integer", "minimum": 9, "maximum": 99},
+        "volume": {"description": "The data volume (compose key).", "type": "string"},
+        "data_path": {"description": "The volume's mount target: /var/lib/postgresql (18 and later) or /var/lib/postgresql/data (before 18).", "type": "string"},
+        "runs_with": {"description": "Majors the app of this version works with (default [major]).", "type": "array", "items": {"type": "integer"}},
+        "upgrade_from": {"description": "Majors this version upgrades from (each a hop the helper images carry).", "type": "array", "items": {"type": "integer"}},
+        "method": {"description": "pg_upgrade (the default and only method for now).", "enum": ["pg_upgrade"]},
+        "clients": {"description": "Services on the same image (one-shot tools), pinned with the server.", "type": "array", "items": {"$ref": "#/$defs/serviceName"}},
+        "database_only_backup": {"description": "The upgrade may back up only the database volumes (big apps).", "type": "boolean"},
+        "verify": {"description": "Hooks with when: [db_upgraded] that check the app after an upgrade.", "type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["hook"], "properties": {"hook": {"type": "string"}}}}
+      }
+    },
     "hook": {
       "description": "A command the Hub runs with Docker exec in a running container, the desired state as JSON on stdin (contracts §13.8).",
       "type": "object",
@@ -915,7 +940,7 @@
         "service": {"$ref": "#/$defs/serviceName"},
         "user": {"type": "string"},
         "command": {"description": "argv, run directly (no sh -c).", "type": "array", "items": {"type": "string"}},
-        "when": {"description": "start | settings_change | membership_change | credential_change (a person_secret credential was created, regenerated, revoked or voided) | ai (run only by the AI machinery: the mint, revoke or on_change hook an ai: block names; exactly when: [ai], never with another trigger) | vpn (run only by the VPN machinery: the identity or dns hook a vpn: block names; exactly when: [vpn], never with another trigger).", "type": "array", "items": {"type": "string"}},
+        "when": {"description": "start | settings_change | membership_change | credential_change (a person_secret credential was created, regenerated, revoked or voided) | db_upgraded (a database upgrade's check, after the app started on the new major; contracts §13.19) | ai (run only by the AI machinery: the mint, revoke or on_change hook an ai: block names; exactly when: [ai], never with another trigger) | vpn (run only by the VPN machinery: the identity or dns hook a vpn: block names; exactly when: [vpn], never with another trigger).", "type": "array", "items": {"type": "string"}},
         "timeout": {"description": "A Go duration such as 60s; default 30s, at most 10m.", "type": "string"}
       }
     },

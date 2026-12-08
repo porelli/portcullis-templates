@@ -377,6 +377,44 @@ class TestV2Refuses(Case):
                 else:
                     self.assertEqual(errs, [], vec["name"])
 
+    def test_db_major_guard(self) -> None:
+        """db-major-guard: a moved major needs its databases: major, and
+        warns without the old one in upgrade_from."""
+        import db_major_guard as g
+        base = {"db": (17, "postgres:17")}
+        head = {"db": (18, "postgres:18")}
+        ok = {"databases": [{"service": "db", "major": 18, "upgrade_from": [17]}]}
+        self.assertEqual(g.judge("a", base, head, ok), ([], [], True))
+        e, w, moved = g.judge("a", base, head, {"databases": [{"service": "db", "major": 17}]})
+        self.assertTrue(moved and e and "set its databases: major to 18" in e[0] and w and "without 17 in upgrade_from" in w[0], (e, w))
+        e, _, _ = g.judge("a", base, head, {})
+        self.assertTrue(e and "has no databases: entry" in e[0], e)
+        e, _, _ = g.judge("a", {"db": (18, "x")}, {"db": (17, "y")}, {"databases": [{"service": "db", "major": 17}]})
+        self.assertTrue(any("never lowered" in x for x in e), e)
+        self.assertEqual(g.judge("a", base, base, {}), ([], [], False))
+        self.assertEqual(g.servers("services:\n  db:\n    image: postgres:16.1\n    volumes: [d:/var/lib/postgresql/data]\n  t:\n    image: postgres:16.1\nvolumes: {d: {}}\n"), {"db": (16, "postgres:16.1")})
+
+    def test_dbupgrade_vectors(self) -> None:
+        """The shared vectors (tests/dbupgrade_vectors.json = Hub
+        internal/templates/testdata/dbupgrade_vectors.json, byte for
+        byte): the databases: block's rules and texts (contract §13.19)."""
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dbupgrade_vectors.json")
+        with open(path, encoding="utf-8") as f:
+            doc = json.load(f)
+        self.assertEqual({e: {int(k): w for k, w in m.items()} for e, m in doc["pairs"].items()}, v.DATABASE_PAIRS)
+        self.assertGreaterEqual(len(doc["cases"]), 35)
+        for vec in doc["cases"]:
+            with self.subTest(vec["name"]):
+                compose = v.yaml.load(vec["compose"], Loader=v._UniqueKeyLoader)  # noqa: S506 - SafeLoader subclass
+                errs = v.database_errors(vec["manifest"], compose)
+                if vec["error"]:
+                    self.assertEqual(errs, [vec["error"]])
+                else:
+                    self.assertEqual(errs, [])
+                if vec["error"].startswith("service "):
+                    # The Hub's load doesn't refuse these (the lint does).
+                    self.assertEqual(v.database_errors(vec["manifest"], compose, complete=False), [])
+
     def test_own_host_url_must_use_the_variable(self) -> None:
         errors, _ = self.run_template(url=V1_URL)
         self.assertError(errors, "names its own host demo.${PORTCULLIS_DOMAIN}")
@@ -4462,7 +4500,7 @@ class AITests(Case):
             ("unknown trigger names all six", "companion", ["when: [start, settings_change]", "when: [boot]"], [],
              'when "boot" must be start, settings_change, membership_change, credential_change, ai or vpn'),
             ("empty when names all six", "companion", ["when: [start, settings_change]", "when: []"], [],
-             "start, settings_change, membership_change, credential_change, ai, vpn"),
+             "start, settings_change, membership_change, credential_change, db_upgraded, ai, vpn"),
             ("option delivers to an ai hook", "companion", ["delivery: [{hook: apply}]", "delivery: [{hook: mcp-mint}]"], [],
              "hook mcp-mint is an ai hook (when: [ai]): no option delivers to it"),
             ("reload names an ai hook", "companion", ["settings:\n", "reload: {hook: mcp-mint}\nsettings:\n"], [],

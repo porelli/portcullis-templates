@@ -1477,6 +1477,7 @@ def check_compose(t: Template, r: Report) -> None:
     check_mail(t, services, r)
     check_relative_binds(t, services, r)
     check_setup(t, services, routers, r)
+    check_databases(t, services, r)
 
 
 # A worker's agent (Hub agentapi scope.go) refuses a tmpfs without a size,
@@ -3359,7 +3360,7 @@ RESOLVE_TYPES: Dict[str, Optional[Set[str]]] = {
     "union": {"list", "multi_enum", "groups"}, "intersection": {"list", "multi_enum", "groups"},
     "any": {"bool"}, "all": {"bool"},
 }
-HOOK_TRIGGERS = ("start", "settings_change", "membership_change", "credential_change", "ai", "vpn")   # ai: AI support, vpn: VPN providers (§13.8)
+HOOK_TRIGGERS = ("start", "settings_change", "membership_change", "credential_change", "db_upgraded", "ai", "vpn")   # ai: AI support, vpn: VPN providers (§13.8)
 RELOAD_SIGNALS = {"HUP", "USR1", "USR2"}
 GENERATE_CHARSETS = {"hex", "alphanumeric", "ascii_printable"}
 CLAIM_JSON_TYPES = {"int", "string", "bool", "json"}
@@ -6112,7 +6113,7 @@ class _SpecCheck:
                 problems.append("user contains control characters")
             when = h.get("when") or []
             if not when:
-                problems.append("when must list at least one trigger (start, settings_change, membership_change, credential_change, ai, vpn)")
+                problems.append("when must list at least one trigger (start, settings_change, membership_change, credential_change, db_upgraded, ai, vpn)")
             for tr in when:
                 if tr not in HOOK_TRIGGERS:
                     problems.append(f"when {json.dumps(scalar_text(tr))} must be start, settings_change, membership_change, "
@@ -7978,6 +7979,194 @@ def relative_bind_errors(tdir: str, tid: str, services: Dict[str, Any], compose:
                 if real != base and not real.startswith(base + os.sep):
                     return [f"service {n} mounts {entry}: it resolves outside templates/{tid}/ (a symlink)"]
     return []
+
+
+# ── databases: (contracts §13.19, the Hub's internal/templates/databases.go) ──
+
+# The hops the Hub's pg-upgrade helper images carry (the shared vectors'
+# "pairs"; the Hub's catalogue pins exactly these).
+DATABASE_PAIRS: Dict[str, Dict[int, List[int]]] = {"postgres": {16: [18], 17: [18]}}
+POSTGRES_REPOS = {"postgres", "library/postgres", "docker.io/library/postgres"}
+PG_DATA_FLAT = "/var/lib/postgresql/data"
+PG_DATA_VERSIONED = "/var/lib/postgresql"
+MAX_DATABASES = 8
+_PG_TAG_RE = re.compile(r"^([0-9]{1,2})(\.[0-9]+)?(-.*)?$")
+
+
+def _image_repo(ref: str) -> str:
+    ref = ref.split("@", 1)[0]
+    i = ref.rfind(":")
+    if i > ref.rfind("/"):
+        ref = ref[:i]
+    return ref
+
+
+def _image_tag(ref: str) -> str:
+    ref = ref.split("@", 1)[0]
+    i = ref.rfind(":")
+    return ref[i + 1:] if i > ref.rfind("/") else ""
+
+
+def postgres_image(ref: Any) -> bool:
+    return isinstance(ref, str) and _image_repo(ref) in POSTGRES_REPOS
+
+
+def postgres_major(ref: Any) -> int:
+    if not isinstance(ref, str):
+        return 0
+    m = _PG_TAG_RE.match(_image_tag(ref))
+    return int(m.group(1)) if m else 0
+
+
+def pg_layout_path(m: int) -> str:
+    return PG_DATA_VERSIONED if m >= 18 else PG_DATA_FLAT
+
+
+def pg_data_for(m: int) -> str:
+    return f"{PG_DATA_VERSIONED}/{m}/docker" if m >= 18 else PG_DATA_FLAT
+
+
+def _gq(s: Any) -> str:
+    """Go's %q for the ASCII names these messages quote."""
+    return json.dumps("" if s is None else str(s))
+
+
+def _mounts(vols: Any) -> List[Tuple[str, str]]:
+    out: List[Tuple[str, str]] = []
+    for v in vols or []:
+        if isinstance(v, str):
+            parts = v.split(":")
+            out.append((parts[0], parts[1]) if len(parts) >= 2 else ("", parts[0]))
+        elif isinstance(v, dict):
+            src, tgt = str(v.get("source") or ""), str(v.get("target") or "")
+            if v.get("type") not in (None, "", "volume"):
+                src = "/" + src.lstrip("/")
+            out.append((src, tgt))
+    return out
+
+
+def _named_volume(src: str) -> bool:
+    return bool(src) and not src.startswith(("/", ".", "~", "$"))
+
+
+def _env_value(env: Any, key: str) -> Optional[str]:
+    if isinstance(env, dict):
+        if key in env:
+            return "" if env[key] is None else str(env[key])
+    elif isinstance(env, list):
+        for e in env:
+            if isinstance(e, str) and "=" in e and e.split("=", 1)[0] == key:
+                return e.split("=", 1)[1]
+    return None
+
+
+def _pairs_text(engine: str) -> str:
+    return ", ".join(f"{f} → {t}" for f in sorted(DATABASE_PAIRS.get(engine, {})) for t in DATABASE_PAIRS[engine][f])
+
+
+def _clean(p: str) -> str:
+    return posixpath.normpath(p) if p else p
+
+
+def database_errors(manifest: Dict[str, Any], compose: Dict[str, Any], complete: bool = True) -> List[str]:
+    """The databases: block's first problem (the Hub's ValidateDatabases;
+    complete adds the lint's completeness rules, LintDatabases), as a
+    one-element list ([] = fine)."""
+    services = (compose or {}).get("services") or {}
+    volumes = (compose or {}).get("volumes") or {}
+    dbs = manifest.get("databases") or []
+    if len(dbs) > MAX_DATABASES:
+        return [f"databases: at most {MAX_DATABASES} entries"]
+    hooks = {h.get("name"): h for h in (manifest.get("hooks") or []) if isinstance(h, dict)}
+    listed: Set[str] = set()
+    client_of: Set[str] = set()
+    server_images: Dict[str, str] = {}
+    db_services = {d.get("service") for d in dbs if isinstance(d, dict)}
+    for i, d in enumerate(dbs):
+        at = f"databases[{i}]"
+        name = d.get("service") or ""
+        svc = services.get(name) if name else None
+        if not name or not isinstance(svc, dict):
+            return [f"{at}: service {_gq(name)} is not a compose service"]
+        if name in listed:
+            return [f"{at}: service {_gq(name)} is listed twice"]
+        listed.add(name)
+        at = f"{at} ({name})"
+        engine, major = d.get("engine"), d.get("major") or 0
+        if engine != "postgres":
+            return [f"{at}: engine {_gq(engine)} is not supported (postgres)"]
+        method = d.get("method") or "pg_upgrade"
+        if method != "pg_upgrade":
+            return [f"{at}: method {_gq(method)} is not supported (pg_upgrade)"]
+        image = svc.get("image")
+        if not postgres_image(image):
+            return [f"{at}: its image {_gq(image)} is not a postgres image (docker.io/library/postgres)"]
+        got = postgres_major(image)
+        if got == 0 or got != major:
+            return [f"{at}: major {major} doesn't match its image {_gq(image)}"]
+        vol, data_path = d.get("volume") or "", d.get("data_path") or ""
+        if not vol or vol not in volumes:
+            return [f"{at}: volume {_gq(vol)} is not one of the template's named volumes"]
+        if not any(s == vol and _clean(t) == data_path for s, t in _mounts(svc.get("volumes"))):
+            return [f"{at}: the service doesn't mount volume {_gq(vol)} at data_path {_gq(data_path)}"]
+        if data_path != pg_layout_path(major):
+            return [f"{at}: PostgreSQL {major}'s data_path must be {pg_layout_path(major)} (the official image's layout)"]
+        pgdata = _env_value(svc.get("environment"), "PGDATA")
+        if pgdata is not None and pgdata != pg_data_for(major):
+            return [f"{at}: PGDATA must be {pg_data_for(major)} (or unset)"]
+        runs_with = d.get("runs_with") or [major]
+        upgrade_from = d.get("upgrade_from") or []
+        if major not in runs_with:
+            return [f"{at}: runs_with must contain major {major}"]
+        for rw in runs_with:
+            if rw > major:
+                return [f"{at}: runs_with {rw} is newer than major {major}"]
+            if rw != major and rw not in upgrade_from:
+                return [f"{at}: runs_with {rw} is neither major nor in upgrade_from"]
+        seen: Set[int] = set()
+        for f in upgrade_from:
+            if f in seen:
+                return [f"{at}: upgrade_from lists {f} twice"]
+            seen.add(f)
+            if f >= major:
+                return [f"{at}: upgrade_from {f} must be older than major {major}"]
+            if major not in DATABASE_PAIRS.get(engine, {}).get(f, []):
+                return [f"{at}: there is no upgrade path from PostgreSQL {f} to {major} (supported: {_pairs_text(engine)})"]
+        for c in d.get("clients") or []:
+            cs = services.get(c)
+            if not isinstance(cs, dict):
+                return [f"{at}: client {_gq(c)} is not a compose service"]
+            if c == name or c in db_services:
+                return [f"{at}: client {_gq(c)} is itself a database"]
+            if cs.get("image") != image:
+                return [f"{at}: client {_gq(c)} must use the server's image {_gq(image)}"]
+            if any(s == vol for s, _ in _mounts(cs.get("volumes"))):
+                return [f"{at}: client {_gq(c)} mounts the data volume {_gq(vol)}"]
+            client_of.add(c)
+        for v in d.get("verify") or []:
+            h = hooks.get((v or {}).get("hook"))
+            if not h or "db_upgraded" not in (h.get("when") or []):
+                return [f"{at}: verify hook {_gq((v or {}).get('hook'))} is not a hook with when: [db_upgraded]"]
+        server_images[image] = name
+    if not complete:
+        return []
+    for n in sorted(services):
+        s = services[n]
+        if n in listed or not isinstance(s, dict) or not postgres_image(s.get("image")):
+            continue
+        for src, tgt in _mounts(s.get("volumes")):
+            if _named_volume(src) and _clean(tgt) in (PG_DATA_FLAT, PG_DATA_VERSIONED):
+                return [f"service {_gq(n)} runs PostgreSQL with a data volume: declare it in databases"]
+        if s.get("image") in server_images and n not in client_of:
+            return [f"service {_gq(n)} uses the image of database {server_images[s.get('image')]}: list it in that database's clients"]
+    return []
+
+
+def check_databases(t: Template, services: Dict[str, Any], r: Report) -> None:
+    """The databases: block (contracts §13.19), as the Hub's
+    LintDatabases checks it."""
+    for e in database_errors(t.manifest or {}, dict(t.compose or {}, services=services)):
+        r.error(t.m_where, e, "declare every database server the template bundles: its major, the majors the app runs with and the ones it upgrades from (manifest reference: databases)")
 
 
 def check_relative_binds(t: Template, services: Dict[str, Any], r: Report) -> None:
