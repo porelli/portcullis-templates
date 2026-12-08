@@ -120,6 +120,8 @@ tests:
       equals: "{email}"
       wait: 30
     logout:
+      # The owner's first visit shows the onboarding first.
+      dismiss: ["text=Skip to Dashboard"]
       click: ["[data-testid=user-dropdown]", "[role=menuitem]:has-text('Log out')"]
       lands: /
     # NetBird holds every later user in "pending approval" until the owner

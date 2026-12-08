@@ -1152,6 +1152,14 @@ def logout_check(flow: "Flow", host: str) -> Tuple[bool, str]:
         elif host_of(page.url) != host:
             goto(page, f"https://{host}{SIGNIN.get('path', '/')}")
         page.wait_for_timeout(1500)
+        for sel in spec.get("dismiss") or []:
+            if visible(page, sel):
+                shot(page, "logout-dismiss")
+                try:
+                    page.locator(sel).first.click(timeout=5_000)
+                except PWError as e:
+                    log(f"  logout dismiss {sel}: {str(e).splitlines()[0]}")
+                page.wait_for_timeout(2000)
         shot(page, "logout-before")
         for sel in spec["click"]:
             try:

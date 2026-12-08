@@ -266,6 +266,7 @@ tests:
       lands: /login              # where Keycloak must send the browser back: the path of a
                                  # keycloak_clients[].post_logout_redirect_uri(s) (validate.py)
       # url: /settings           # optional: open this page first; wait: 30 (seconds, default 30)
+      # dismiss: ["text=Skip"]   # optional: clicked first, each only if visible (an onboarding screen)
     password: "why a password field is expected"   # e.g. a documented break-glass login
     setup:                       # optional: post-start steps an admin would do (e.g. an API key setting)
       - {service: headscale, command: [headscale, apikeys, create], save_env: HEADSCALE_API_KEY}   # user: run as

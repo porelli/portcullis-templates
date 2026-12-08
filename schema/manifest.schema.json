@@ -1243,6 +1243,7 @@
               "required": ["click", "lands"],
               "properties": {
                 "url": {"type": "string", "pattern": "^/", "description": "Open this path first (default: stay on the signed-in page)"},
+                "dismiss": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "Selectors clicked first, each only if visible (e.g. an onboarding screen in front of the app)"},
                 "click": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}, "description": "Playwright selectors clicked in order (e.g. the user menu, then its logout item)"},
                 "lands": {"type": "string", "pattern": "^/", "description": "Path on the sign-in host the logout must land on (a post_logout_redirect_uri of keycloak_clients)"},
                 "wait": {"type": "integer", "minimum": 5, "maximum": 120, "description": "Seconds to wait for the landing (default 30)"}
