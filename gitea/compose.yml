@@ -194,7 +194,7 @@ services:
   # Keycloak from a container that has no route to it; psql reads every
   # value from the environment (\getenv) instead.
   gitea-auth:
-    image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    image: postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
     entrypoint: ["/bin/sh", "/portcullis/auth.sh"]
     user: "70:70"
     environment:
@@ -220,13 +220,13 @@ services:
     restart: "no"
 
   gitea-db:
-    image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    image: postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
     environment:
       POSTGRES_USER: gitea
       POSTGRES_PASSWORD: ${GITEA_DB_PASSWORD:?GITEA_DB_PASSWORD must be set}
       POSTGRES_DB: gitea
     volumes:
-      - gitea-db-data:/var/lib/postgresql/data
+      - gitea-db-data:/var/lib/postgresql
     read_only: true
     tmpfs:
       - /tmp:size=256m

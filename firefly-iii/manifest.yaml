@@ -66,6 +66,8 @@ ai:
 databases:
   - service: firefly-db
     engine: postgres
-    major: 16
+    major: 18
     volume: firefly-db-data
-    data_path: /var/lib/postgresql/data
+    data_path: /var/lib/postgresql
+    runs_with: [16, 18]
+    upgrade_from: [16]

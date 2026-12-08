@@ -119,7 +119,9 @@ ai:
 databases:
   - service: vikunja-db
     engine: postgres
-    major: 17
+    major: 18
     volume: vikunja-db-data
-    data_path: /var/lib/postgresql/data
+    data_path: /var/lib/postgresql
+    runs_with: [17, 18]
+    upgrade_from: [17]
     clients: [vikunja-perms]
