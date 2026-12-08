@@ -1009,8 +1009,8 @@ test_writer_demoted_ends_sessions() {
   check 'stanza Family | grep -qxF "   write list = bob"' "write list = bob: $(stanza Family)"
   check '! alive "$pa"' "alice demoted to reader: her session ended"
   check 'alive "$pb" && alive "$pc"' "bob promoted and carol unchanged: sessions kept"
-  check 'grep -qxF "alice${TAB}Family${TAB}aaaaaaaa${TAB}ro" "$R/run/portcullis/state/served"' "served state keyed on the record id: $(cat "$R/run/portcullis/state/served")"
-  check 'grep -qxF "alice${TAB}Home${TAB}Home${TAB}rw" "$R/run/portcullis/state/served"' "Home is rw"
+  check 'grep -q "^alice${TAB}Family${TAB}aaaaaaaa${TAB}ro${TAB}" "$R/run/portcullis/state/served"' "served state keyed on the record id: $(cat "$R/run/portcullis/state/served")"
+  check 'grep -qxF "alice${TAB}Home${TAB}Home${TAB}rw${TAB}home" "$R/run/portcullis/state/served"' "Home is rw"
   session 20000; local pa2=$LAST_PID
   STUB_SMBD_RUNNING=1 run
   check 'alive "$pa2" && alive "$pb" && alive "$pc"' "no change: every session kept"
@@ -1190,6 +1190,79 @@ test_folder_owner_force_user() {
   setrec aaaaaaaa @folder.uid 44
   run
   check '! conf | grep -q "^\[Cloud\]"' "an image account's uid is never borrowed"
+}
+
+test_time_machine_folder_owner_mode() {
+  # A person's Time Machine folder is served only when it is exactly
+  # <uid>:<folder gid> mode 0700; anything else is refused and reported.
+  samba_env aaaaaaaa
+  mkdir -p "$R/shares/aaaaaaaa/alice" "$R/shares/aaaaaaaa/bob" "$R/shares/aaaaaaaa/carol"
+  own "$R/shares/aaaaaaaa/alice" 20000 60001 700     # right
+  own "$R/shares/aaaaaaaa/bob" 20001 100 700         # another group
+  own "$R/shares/aaaaaaaa/carol" 20002 60001 750     # group bits
+  people 'person|alice|uid|20000' 'person|bob|uid|20001' 'person|carol|uid|20002' \
+    "$(rec aaaaaaaa 1 60001 name=Backups time_machine=true writers=alice,bob,carol)"
+  nt alice "$H_ALICE"; nt bob "$H_BOB"; nt carol "$H_CAROL"
+  run_in '{"trigger":"credential_change"}'
+  check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
+  check 'stanza Backups | grep -qxF "   valid users = alice"' "only alice's exact 0700 folder is served: $(stanza Backups)"
+  local r; r=$(report)
+  check 'has "$r" "\"code\":\"wrong_owner\",\"severity\":\"warning\",\"subject\":\"bob\""' "bob's folder (another group) reported: $r"
+  check 'has "$r" "\"code\":\"wrong_owner\",\"severity\":\"warning\",\"subject\":\"carol\""' "carol's folder (mode 0750) reported"
+  own "$R/shares/aaaaaaaa/carol" 20002 60001 701
+  run_in '{"trigger":"credential_change"}'
+  check '! stanza Backups | grep -q "carol"' "other bits (0701): not served"
+}
+
+test_time_machine_shared_folder_refused() {
+  # A Time Machine share on a shared folder another (not Time Machine)
+  # share of the instance also serves would show everyone's backups.
+  samba_env aaaaaaaa bbbbbbbb cccccccc
+  people 'person|alice|uid|20000' \
+    "$(rec aaaaaaaa 1 60001 name=Backups time_machine=true writers=alice)" "$(rec bbbbbbbb 2 60001 name=Family readers=alice)" \
+    "$(rec cccccccc 3 60003 name=Own time_machine=true writers=alice)"
+  nt alice "$H_ALICE"
+  run_in '{"trigger":"credential_change"}'
+  check '[ "$RC" = 0 ]' "exit 0 (rc $RC: $ERR)"
+  check '! conf | grep -q "^\[Backups\]" && conf | grep -qxF "[Family]" && conf | grep -qxF "[Own]"' "the Time Machine share on a shared folder is refused, the others served: $(conf | grep '^\[' | tr '\n' ' ')"
+  check 'has "$(report)" "\"code\":\"record_refused\"" && has "$(report)" "\"option\":\"shares/aaaaaaaa/folder\""' "reported: $(report)"
+  check '[ ! -e "$R/shares/aaaaaaaa/alice" ]' "no per-person folder made for a refused share"
+}
+
+test_policy_reduction_ends_sessions() {
+  # A share's effective policy changing (hosts allow, path, force user,
+  # Time Machine, read-only) ends the sessions it serves: an open session
+  # keeps what it connected with.
+  samba_env aaaaaaaa bbbbbbbb
+  people 'person|alice|uid|20000' 'person|bob|uid|20001' \
+    "$(rec aaaaaaaa 1 60001 name=Family writers=alice)" "$(rec bbbbbbbb 2 60002 name=Other readers=bob)"
+  nt alice "$H_ALICE"; nt bob "$H_BOB"
+  run --boot
+  local field value pa pb
+  for change in "allow_from=192.168.0.0/24" "owner=folder_owner" "comment=Only a comment" "hidden=true"; do
+    session 20000; pa=$LAST_PID
+    session 20001; pb=$LAST_PID
+    field=${change%%=*}; value=${change#*=}
+    setrec aaaaaaaa "$field" "$value"
+    [ "$field" != owner ] || setrec aaaaaaaa @folder.uid 33
+    STUB_SMBD_RUNNING=1 run
+    check '[ "$RC" = 0 ]' "$change: exit 0 (rc $RC: $ERR)"
+    case $field in
+      comment | hidden)
+        check 'alive "$pa"' "$change doesn't reduce access: alice's session kept" ;;
+      *)
+        check '! alive "$pa"' "$change reduces Family's policy: alice's session ended" ;;
+    esac
+    check 'alive "$pb"' "$change: bob's session on another share kept"
+    [ "$field" != owner ] || { setrec aaaaaaaa owner person; setrec aaaaaaaa @folder.uid ''; STUB_SMBD_RUNNING=1 run; }
+  done
+  # A served-state line records the share's policy.
+  check 'grep -q "^alice${TAB}Family${TAB}aaaaaaaa${TAB}rw${TAB}" "$R/run/portcullis/state/served"' "the policy is part of the served state: $(cat "$R/run/portcullis/state/served")"
+  # Time Machine switched on (another path): sessions end.
+  session 20000; pa=$LAST_PID
+  setrec aaaaaaaa time_machine true
+  STUB_SMBD_RUNNING=1 run
+  check '! alive "$pa"' "Time Machine on (path /shares/<id>/%u): alice's session ended"
 }
 
 test_avahi_file() {

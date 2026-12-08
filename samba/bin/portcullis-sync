@@ -355,7 +355,6 @@ if [ "$(head -n 2 "$P" | tr '\t\n' '  ')" != "version 1 instance $INST " ]; then
   : > "$P"
 fi
 val() { awk -F "$TAB" -v k="$1" 'NR > 2 && $1 == "value" && $2 == k { print $3; exit }' "$P"; }
-pval() { awk -F "$TAB" -v u="$1" -v k="$2" 'NR > 2 && $1 == "person" && $2 == u && $3 == k { print $4; exit }' "$P"; }
 
 : > "$WORK/findings"
 finding() {  # finding <code> <severity> <subject> <message> [option] [uid]
@@ -490,10 +489,12 @@ else
 fi
 
 # ── shares (records, §13.17, §13.19) ─────────────────────────
-# served: user<TAB>share<TAB><record id>|Home<TAB>rw|ro (Home: a per-person
-# folder). A reduction ends the person's sessions, which keep what they
-# connected with: the share gone, rw -> ro, or another record (another
-# folder) behind the same name. Share names are refused case-insensitively
+# served: user<TAB>share<TAB><record id>|Home<TAB>rw|ro<TAB>policy (Home:
+# a per-person folder; policy: the share's effective path, force user,
+# hosts allow, Time Machine, read-only and limit). A reduction ends the
+# person's sessions, which keep what they connected with: the share gone,
+# rw -> ro, another record (another folder) behind the same name, or
+# another policy. Share names are refused case-insensitively
 # when Samba reserves them or another share has them (F41).
 : > "$WORK/served"
 : > "$WORK/taken"
@@ -591,7 +592,7 @@ if [ -s "$WORK/home.served" ]; then
   expect Home path "$TREE/%u"
   expect Home 'valid users' "$hv"
   expect Home 'read only' No
-  sed 's/$/\tHome\tHome\trw/' "$WORK/home.served" >> "$WORK/served"
+  sed 's/$/\tHome\tHome\trw\thome/' "$WORK/home.served" >> "$WORK/served"
 fi
 # members <list>: the comma list's eligible people, one per line.
 members() {
@@ -616,6 +617,11 @@ refuse() {
 while IFS= read -r i; do
   safe "$i" && log "record $i has no position: not served"
 done < "$WORK/rec.nopos"
+# The shared folders (gids) a share that isn't Time Machine serves: a Time
+# Machine share on one of them would show everyone's backups (refused).
+while IFS= read -r i; do
+  [ "$(rv "$i" time_machine)" = true ] || rv "$i" @folder.gid
+done < "$WORK/rec.ids" | sort -u > "$WORK/plain.gids"
 # in_net <cidr> <net>: cidr lies inside net (both IPv4 or both IPv6).
 in_net() {
   awk -v a="$1" -v b="$2" '
@@ -698,6 +704,9 @@ while IFS= read -r id; do
     fi
   fi
   if [ "$tm" = true ] && [ "$ro" = true ]; then refuse "$id" "$sub" "share $name: a Time Machine share can't be read-only"; continue; fi
+  if [ "$tm" = true ] && grep -qxF -e "$gid" "$WORK/plain.gids"; then
+    refuse "$id" "$sub" "share $name: a Time Machine share needs a shared folder no other share serves (people would see each other's backups)"; continue
+  fi
   # allow_from: share-level hosts allow, each entry inside a Local
   # network (an entry outside is dropped; none left: not served).
   af=$(rv "$id" allow_from)
@@ -724,7 +733,8 @@ while IFS= read -r id; do
   path=/shares/$id
   if [ "$tm" = true ]; then
     # Each person's own subfolder, created as that person (no chown):
-    # one owned by another uid isn't served for them (a former account).
+    # served only when exactly <uid>:<folder gid> mode 0700; one owned by
+    # another uid is a former account's.
     path=/shares/$id/%u
     : > "$WORK/v.tm"
     while IFS= read -r u; do
@@ -738,9 +748,13 @@ while IFS= read -r id; do
           finding owner_unwritable problem "$u" "$u's Time Machine folder in $name can't be created" "shares/$id/folder"; continue
         fi
       else
-        ou=$(st "$d" | cut -d' ' -f1)
-        if [ "$ou" != "$uid" ]; then
-          finding former_account warning "$u" "$u's Time Machine folder in $name belongs to a former account (uid $ou)" "shares/$id/folder" "$ou"; continue
+        # shellcheck disable=SC2046
+        set -- $(st "$d")
+        if [ "$1" != "$uid" ]; then
+          finding former_account warning "$u" "$u's Time Machine folder in $name belongs to a former account (uid $1)" "shares/$id/folder" "$1"; continue
+        fi
+        if [ "$2" != "$gid" ] || [ "$3" != 700 ]; then
+          finding wrong_owner warning "$u" "$u's Time Machine folder in $name is $1:$2 mode $3, expected $uid:$gid mode 0700: it isn't served" "shares/$id/folder"; continue
         fi
       fi
       printf '%s\n' "$u" >> "$WORK/v.tm"
@@ -754,6 +768,13 @@ while IFS= read -r id; do
   wl=$(tr '\n' ' ' < "$WORK/w" | sed 's/ $//')
   cm=$(rv "$id" comment)
   match '^[A-Za-z0-9][A-Za-z0-9 ,.:()_+-]{0,63}$' "$cm" || cm=
+  mib=
+  if [ "$tm" = true ]; then
+    mib=$(rv "$id" time_machine_limit)
+    [ "$mib" != unlimited ] || mib=
+    if [ -n "$mib" ] && ! match '^[1-9][0-9]{0,11}$' "$mib"; then log "share $name: the Time Machine limit isn't a MiB count: left out"; mib=; fi
+  fi
+  pol="path=$path;user=$fu;hosts=$hosts;tm=${tm:-false};ro=${ro:-false};limit=$mib"
   {
     printf '\n[%s]\n   path = %s\n   valid users = %s\n' "$name" "$path" "$vu"
     [ -z "$cm" ] || printf '   comment = %s\n' "$cm"
@@ -764,9 +785,6 @@ while IFS= read -r id; do
     [ "$(rv "$id" hidden)" != true ] || printf '   browseable = no\n'
     if [ "$tm" = true ]; then
       printf '   create mask = 0600\n   directory mask = 0700\n   inherit permissions = no\n   fruit:time machine = yes\n'
-      mib=$(rv "$id" time_machine_limit)
-      [ "$mib" != unlimited ] || mib=
-      if [ -n "$mib" ] && ! match '^[1-9][0-9]{0,11}$' "$mib"; then log "share $name: the Time Machine limit isn't a MiB count: left out"; mib=; fi
       [ -z "$mib" ] || printf '   fruit:time machine max size = %sM\n' "$mib"
       printf '   durable handles = yes\n   kernel oplocks = no\n   kernel share modes = no\n   posix locking = no\n'
     else
@@ -784,7 +802,7 @@ while IFS= read -r id; do
   [ -z "$fu" ] || printf 'pfu%s\t%s\t%s\n' "$fu" "$fu" "$gid" >> "$WORK/owners.want"
   [ "$tm" != true ] || printf '%s\n' "$name" >> "$WORK/tmshares"
   [ -z "$hosts" ] || printf '%s\t%s\n' "$id" "$name" >> "$WORK/filters"
-  awk -v s="$name" -v n="$id" 'FILENAME == ARGV[1] { w[$0] = 1; next } { print $0 "\t" s "\t" n "\t" (($0 in w) ? "rw" : "ro") }' \
+  awk -v s="$name" -v n="$id" -v p="$pol" 'FILENAME == ARGV[1] { w[$0] = 1; next } { print $0 "\t" s "\t" n "\t" (($0 in w) ? "rw" : "ro") "\t" p }' \
     "$WORK/w" "$WORK/v" >> "$WORK/served"
 done < "$WORK/rec.ids"
 sort -u "$WORK/served" -o "$WORK/served"
@@ -872,11 +890,12 @@ touch "$STATE/sha" "$STATE/served"
 {
   # A hash that changed.
   awk -F "$TAB" 'FILENAME == ARGV[1] { old[$1] = $2; next } ($1 in old) && old[$1] != $2 { print $1 }' "$STATE/sha" "$WORK/sha"
-  # A share that was served and isn't now, now behind another slot, or
-  # was writable and is now read-only (a line of another shape counts as
-  # gone).
-  awk -F "$TAB" 'FILENAME == ARGV[1] { now[$1 FS $2 FS $3] = $4; next }
-    NF != 4 || !(($1 FS $2 FS $3) in now) || ($4 != "ro" && now[$1 FS $2 FS $3] == "ro") { print $1 }' "$WORK/served" "$STATE/served"
+  # A share that was served and isn't now, now behind another record,
+  # was writable and is now read-only, or has another policy (a line of
+  # another shape counts as gone).
+  awk -F "$TAB" 'FILENAME == ARGV[1] { now[$1 FS $2 FS $3] = $4; pol[$1 FS $2 FS $3] = $5; next }
+    { k = $1 FS $2 FS $3 }
+    NF != 5 || !(k in now) || ($4 != "ro" && now[k] == "ro") || pol[k] != $5 { print $1 }' "$WORK/served" "$STATE/served"
 } | sort -u | while IFS= read -r u; do
   awk -F "$TAB" -v u="$u" '$1 == u { print $2 }' "$WORK/users.old"
 done >> "$WORK/end"
