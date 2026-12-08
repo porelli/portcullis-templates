@@ -982,6 +982,20 @@
           "type": "string",
           "pattern": "^https://(\\{\\{HOST_[A-Z0-9_]+\\}\\}|[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.\\{\\{DOMAIN\\}\\})(/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?$"
         },
+        "post_logout_redirect_uri": {
+          "description": "The app's post-logout landing page, https://{{HOST_<ROUTER>}}/<path> (single templates may use https://<sub>.{{DOMAIN}}/<path>). The Hub registers it in the client's Valid post logout redirect URIs, so the app's logout can send the browser there. Without this, Keycloak refuses the app's logout redirect with an error page.",
+          "type": "string",
+          "pattern": "^https://(\\{\\{HOST_[A-Z0-9_]+\\}\\}|[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.\\{\\{DOMAIN\\}\\})(/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?$"
+        },
+        "post_logout_redirect_uris": {
+          "description": "Multiple post-logout redirect URIs. The Hub registers all of them, and they follow hostname changes.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^https://(\\{\\{HOST_[A-Z0-9_]+\\}\\}|[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.\\{\\{DOMAIN\\}\\})(/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?$"
+          }
+        },
         "ai_client": {
           "description": "The AI page's MCP client (contracts §3.2, §8): only in a template with ai.chat, exactly one entry there, confidential (secret_env). The Hub registers it through its AI client path, not as an app client.",
           "type": "boolean"
@@ -990,7 +1004,13 @@
       "oneOf": [
         {"required": ["redirect_uri"], "not": {"required": ["redirect_uris"]}},
         {"required": ["redirect_uris"], "not": {"required": ["redirect_uri"]}}
-      ]
+      ],
+      "not": {
+        "allOf": [
+          {"required": ["post_logout_redirect_uri"]},
+          {"required": ["post_logout_redirect_uris"]}
+        ]
+      }
     },
     "redirectUri": {
       "type": "string",

@@ -62,6 +62,7 @@ keycloak_clients:
     secret_env: OXICLOUD_OIDC_SECRET
     redirect_uri: "https://{{HOST_OXICLOUD}}/api/auth/oidc/callback"
     backchannel_logout_url: "https://{{HOST_OXICLOUD}}/api/auth/oidc/backchannel-logout"
+    post_logout_redirect_uri: "https://{{HOST_OXICLOUD}}/login"
     name: OxiCloud
 
 config_files: []
