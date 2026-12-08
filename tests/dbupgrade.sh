@@ -83,6 +83,18 @@ digest() { # container user db
   psql_in "$1" "$2" "$3" "select md5(string_agg(t::text, ',' order by id)) from portcullis_dbupgrade_check t"
 }
 
+# up_only <svc…>: only these services of the template TEMPLATES_DIR
+# points at (the digests are taken with the app stopped: an app writes its
+# own rows — sessions, jobs — whenever it runs).
+up_only() {
+  local compose_path
+  compose_path=$(_find_compose "$APP") || return 1
+  _export_manifest_env "$compose_path"
+  _export_instance_env "$compose_path"
+  COMPOSE_IGNORE_ORPHANS=true docker compose -p portcullis -f "$compose_path" --project-directory "$PROJECT_DIR" \
+    --env-file "$PROJECT_DIR/.env" up -d --no-deps "$@" >/dev/null 2>&1
+}
+
 # All of the project's containers running (jobs exited 0), none
 # unhealthy, within timeout seconds.
 wait_app() { # compose timeout
@@ -116,8 +128,16 @@ for m in "${MOVED[@]}"; do
   read -r svc _vol from _to <<<"$m"
   c="portcullis-$svc-1"
   psql_in "$c" "${USERS[$svc]}" "${DBS[$svc]}" "create table portcullis_dbupgrade_check (id int primary key, v text); insert into portcullis_dbupgrade_check select g, md5(g::text) from generate_series(1, 2000) g" >/dev/null
-  DIGESTS[$svc]=$(digest "$c" "${USERS[$svc]}" "${DBS[$svc]}")
   [ "$(psql_in "$c" "${USERS[$svc]}" "${DBS[$svc]}" "show server_version_num" | cut -c1-2)" = "$from" ] && pass "$svc runs PostgreSQL $from at $BASE" || fail "$svc isn't PostgreSQL $from"
+done
+compose_down "$APP" >/dev/null
+# The digests with only the database servers up.
+for m in "${MOVED[@]}"; do
+  read -r svc _vol _from _to <<<"$m"
+  up_only "$svc"
+  c="portcullis-$svc-1"
+  wait_db "$c" "${USERS[$svc]}" "${DBS[$svc]}" || { fail "$svc didn't come back"; exit 1; }
+  DIGESTS[$svc]=$(digest "$c" "${USERS[$svc]}" "${DBS[$svc]}")
 done
 compose_down "$APP" >/dev/null
 
@@ -148,9 +168,9 @@ done
 
 # ── 3. the working tree's version on the upgraded data ──
 TEMPLATES_DIR="$REPO_TEMPLATES"
-compose_up "$APP" >/dev/null
 for m in "${MOVED[@]}"; do
   read -r svc _vol _from to <<<"$m"
+  up_only "$svc"
   c="portcullis-$svc-1"
   wait_for_container "$c" 120
   wait_db "$c" "${USERS[$svc]}" "${DBS[$svc]}" || { fail "$svc: PostgreSQL $to didn't start on the upgraded data"; exit 1; }
@@ -158,6 +178,8 @@ for m in "${MOVED[@]}"; do
   got=$(digest "$c" "${USERS[$svc]}" "${DBS[$svc]}")
   [ "$got" = "${DIGESTS[$svc]}" ] && pass "$svc: every table's rows as before" || { fail "$svc: the data differ"; echo "before ${DIGESTS[$svc]}"; echo "after  $got"; }
 done
+# Then the whole new version on it.
+compose_up "$APP" >/dev/null
 if wait_app "$APP" 300; then pass "the new version runs healthy on the upgraded data"; else fail "the new version isn't healthy on the upgraded data"; fi
 
 # Fresh volumes for the app's own test.
