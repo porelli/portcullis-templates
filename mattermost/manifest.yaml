@@ -109,3 +109,14 @@ tests:
 # so no LLDAP username -> account mapping exists to mint a PAT for.
 ai:
   unsupported: "The Agents plugin's MCP endpoint for AI clients needs a Mattermost Enterprise licence (this template runs Team Edition), and Team Edition lets people rename their accounts"
+
+# The database servers this template bundles (contract §13.19): the Hub
+# upgrades their data when a version moves a major. Accepting a new major:
+# bump major, list the old one in upgrade_from, keep runs_with honest
+# (docs: manifest reference, databases).
+databases:
+  - service: mattermost-db
+    engine: postgres
+    major: 17
+    volume: mattermost-db-data
+    data_path: /var/lib/postgresql/data

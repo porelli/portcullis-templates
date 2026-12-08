@@ -174,3 +174,15 @@ tests:
 # AI support (contracts §3.2): why the AI can't act in this app.
 ai:
   unsupported: "Signs people in with Mozilla accounts, not Portcullis identities; no MCP server known"
+
+# The database servers this template bundles (contract §13.19): the Hub
+# upgrades their data when a version moves a major. Accepting a new major:
+# bump major, list the old one in upgrade_from, keep runs_with honest
+# (docs: manifest reference, databases).
+databases:
+  - service: firefox-sync-db
+    engine: postgres
+    major: 17
+    volume: firefox-sync-db-data
+    data_path: /var/lib/postgresql/data
+    clients: [firefox-sync-init]

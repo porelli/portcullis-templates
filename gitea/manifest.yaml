@@ -191,3 +191,15 @@ hooks:
     command: [/portcullis/mcp-token.sh, revoke]
     when: [ai]
     timeout: 60s
+
+# The database servers this template bundles (contract §13.19): the Hub
+# upgrades their data when a version moves a major. Accepting a new major:
+# bump major, list the old one in upgrade_from, keep runs_with honest
+# (docs: manifest reference, databases).
+databases:
+  - service: gitea-db
+    engine: postgres
+    major: 16
+    volume: gitea-db-data
+    data_path: /var/lib/postgresql/data
+    clients: [gitea-auth]

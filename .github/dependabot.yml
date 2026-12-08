@@ -3,8 +3,11 @@
 # under the docker-compose entry (tests/validate.py checks this).
 #
 # Upgrade constraints (see each manifest's auth.notes):
-#   - database majors (postgres, mysql, mariadb, redis, mongo) are never bumped
-#     automatically;
+#   - database majors: PostgreSQL majors arrive as PRs (major-update, merged by
+#     hand) that the db-major-guard lint and the template's database upgrade
+#     test check (contract §13.19: bump databases: major, add the old one to
+#     upgrade_from); mysql, mariadb, redis and mongo majors stay ignored until
+#     their upgrade plans ship;
 #   - GitLab and Nextcloud majors must follow the upstream upgrade path, so
 #     only minor/patch updates are proposed;
 #   - one PR per week for every template's minor / patch updates (multi-image
@@ -115,8 +118,7 @@ updates:
           # dependabot-automerge.yml): alone, so they never hold the group.
           - "adguard/adguardhome"
     ignore:
-      - dependency-name: "postgres"
-        update-types: ["version-update:semver-major"]
+      # postgres majors are no longer ignored (database upgrades, plan 1).
       - dependency-name: "mysql"
         update-types: ["version-update:semver-major"]
       - dependency-name: "redis"

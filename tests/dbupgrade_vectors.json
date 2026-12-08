@@ -1,0 +1,795 @@
+{
+ "pairs": {
+  "postgres": {
+   "16": [
+    18
+   ],
+   "17": [
+    18
+   ]
+  }
+ },
+ "cases": [
+  {
+   "name": "pg18 versioned ok",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql"
+     }
+    ]
+   },
+   "error": ""
+  },
+  {
+   "name": "pg16 flat ok",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:16.16-alpine@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - db-data:/var/lib/postgresql/data\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 16,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql/data"
+     }
+    ]
+   },
+   "error": ""
+  },
+  {
+   "name": "pg18 runs with 16 and 17, upgrades from both",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql",
+      "runs_with": [
+       16,
+       17,
+       18
+      ],
+      "upgrade_from": [
+       16,
+       17
+      ]
+     }
+    ]
+   },
+   "error": ""
+  },
+  {
+   "name": "no databases block, no postgres",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n",
+   "manifest": {
+    "databases": []
+   },
+   "error": ""
+  },
+  {
+   "name": "unknown service",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "nope",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql"
+     }
+    ]
+   },
+   "error": "databases[0]: service \"nope\" is not a compose service"
+  },
+  {
+   "name": "listed twice",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql"
+     },
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql"
+     }
+    ]
+   },
+   "error": "databases[1]: service \"db\" is listed twice"
+  },
+  {
+   "name": "unknown engine",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "mariadb",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql"
+     }
+    ]
+   },
+   "error": "databases[0] (db): engine \"mariadb\" is not supported (postgres)"
+  },
+  {
+   "name": "method dump not yet",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql",
+      "method": "dump"
+     }
+    ]
+   },
+   "error": "databases[0] (db): method \"dump\" is not supported (pg_upgrade)"
+  },
+  {
+   "name": "not a postgres image",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: ghcr.io/immich-app/postgres:16-vectorchord0.4.3@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n    volumes:\n      - db-data:/var/lib/postgresql/data\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 16,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql/data"
+     }
+    ]
+   },
+   "error": "databases[0] (db): its image \"ghcr.io/immich-app/postgres:16-vectorchord0.4.3@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\" is not a postgres image (docker.io/library/postgres)"
+  },
+  {
+   "name": "major doesn't match the image",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 17,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql"
+     }
+    ]
+   },
+   "error": "databases[0] (db): major 17 doesn't match its image \"postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\""
+  },
+  {
+   "name": "docker.io/library repository ok",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: docker.io/library/postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql"
+     }
+    ]
+   },
+   "error": ""
+  },
+  {
+   "name": "volume not declared",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "other",
+      "data_path": "/var/lib/postgresql"
+     }
+    ]
+   },
+   "error": "databases[0] (db): volume \"other\" is not one of the template's named volumes"
+  },
+  {
+   "name": "not mounted at data_path",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/srv/pg\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql"
+     }
+    ]
+   },
+   "error": "databases[0] (db): the service doesn't mount volume \"db-data\" at data_path \"/var/lib/postgresql\""
+  },
+  {
+   "name": "18 on the flat layout",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql/data\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql/data"
+     }
+    ]
+   },
+   "error": "databases[0] (db): PostgreSQL 18's data_path must be /var/lib/postgresql (the official image's layout)"
+  },
+  {
+   "name": "16 on the versioned layout",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:16.16-alpine@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - db-data:/var/lib/postgresql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 16,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql"
+     }
+    ]
+   },
+   "error": "databases[0] (db): PostgreSQL 16's data_path must be /var/lib/postgresql/data (the official image's layout)"
+  },
+  {
+   "name": "PGDATA elsewhere",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\n    environment:\n      PGDATA: /var/lib/postgresql/data\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql"
+     }
+    ]
+   },
+   "error": "databases[0] (db): PGDATA must be /var/lib/postgresql/18/docker (or unset)"
+  },
+  {
+   "name": "PGDATA the default ok",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\n    environment:\n      - PGDATA=/var/lib/postgresql/18/docker\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql"
+     }
+    ]
+   },
+   "error": ""
+  },
+  {
+   "name": "long-syntax mount ok",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - type: volume\n        source: db-data\n        target: /var/lib/postgresql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql"
+     }
+    ]
+   },
+   "error": ""
+  },
+  {
+   "name": "runs_with without major",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql",
+      "runs_with": [
+       17
+      ],
+      "upgrade_from": [
+       17
+      ]
+     }
+    ]
+   },
+   "error": "databases[0] (db): runs_with must contain major 18"
+  },
+  {
+   "name": "runs_with newer",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:16.16-alpine@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - db-data:/var/lib/postgresql/data\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 16,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql/data",
+      "runs_with": [
+       16,
+       18
+      ]
+     }
+    ]
+   },
+   "error": "databases[0] (db): runs_with 18 is newer than major 16"
+  },
+  {
+   "name": "runs_with not upgradable",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql",
+      "runs_with": [
+       17,
+       18
+      ]
+     }
+    ]
+   },
+   "error": "databases[0] (db): runs_with 17 is neither major nor in upgrade_from"
+  },
+  {
+   "name": "upgrade_from not older",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql",
+      "upgrade_from": [
+       18
+      ]
+     }
+    ]
+   },
+   "error": "databases[0] (db): upgrade_from 18 must be older than major 18"
+  },
+  {
+   "name": "upgrade_from twice",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql",
+      "upgrade_from": [
+       16,
+       16
+      ]
+     }
+    ]
+   },
+   "error": "databases[0] (db): upgrade_from lists 16 twice"
+  },
+  {
+   "name": "no helper for the hop",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql",
+      "upgrade_from": [
+       15
+      ]
+     }
+    ]
+   },
+   "error": "databases[0] (db): there is no upgrade path from PostgreSQL 15 to 18 (supported: 16 → 18, 17 → 18)"
+  },
+  {
+   "name": "no helper to 17",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:17.12-alpine@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n    volumes:\n      - db-data:/var/lib/postgresql/data\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 17,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql/data",
+      "upgrade_from": [
+       16
+      ]
+     }
+    ]
+   },
+   "error": "databases[0] (db): there is no upgrade path from PostgreSQL 16 to 17 (supported: 16 → 18, 17 → 18)"
+  },
+  {
+   "name": "client listed ok",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\n  db-init:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql",
+      "clients": [
+       "db-init"
+      ]
+     }
+    ]
+   },
+   "error": ""
+  },
+  {
+   "name": "client unlisted",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\n  db-init:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql"
+     }
+    ]
+   },
+   "error": "service \"db-init\" uses the image of database db: list it in that database's clients"
+  },
+  {
+   "name": "client unknown",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql",
+      "clients": [
+       "ghost"
+      ]
+     }
+    ]
+   },
+   "error": "databases[0] (db): client \"ghost\" is not a compose service"
+  },
+  {
+   "name": "client is the server",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql",
+      "clients": [
+       "db"
+      ]
+     }
+    ]
+   },
+   "error": "databases[0] (db): client \"db\" is itself a database"
+  },
+  {
+   "name": "client on another image",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\n  db-init:\n    image: postgres:17.12-alpine@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql",
+      "clients": [
+       "db-init"
+      ]
+     }
+    ]
+   },
+   "error": "databases[0] (db): client \"db-init\" must use the server's image \"postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\""
+  },
+  {
+   "name": "client mounts the data volume",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\n  db-init:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/data\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql",
+      "clients": [
+       "db-init"
+      ]
+     }
+    ]
+   },
+   "error": "databases[0] (db): client \"db-init\" mounts the data volume \"db-data\""
+  },
+  {
+   "name": "unlisted server",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": []
+   },
+   "error": "service \"db\" runs PostgreSQL with a data volume: declare it in databases"
+  },
+  {
+   "name": "unlisted flat server",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:16.16-alpine@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - db-data:/var/lib/postgresql/data\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": []
+   },
+   "error": "service \"db\" runs PostgreSQL with a data volume: declare it in databases"
+  },
+  {
+   "name": "postgres tool without volume is fine unlisted",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  tool:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n",
+   "manifest": {
+    "databases": []
+   },
+   "error": ""
+  },
+  {
+   "name": "verify hook ok",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql",
+      "verify": [
+       {
+        "hook": "db-check"
+       }
+      ]
+     }
+    ],
+    "hooks": [
+     {
+      "name": "db-check",
+      "service": "app",
+      "command": [
+       "/bin/true"
+      ],
+      "when": [
+       "db_upgraded"
+      ]
+     }
+    ]
+   },
+   "error": ""
+  },
+  {
+   "name": "verify hook with start too ok",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql",
+      "verify": [
+       {
+        "hook": "db-check"
+       }
+      ]
+     }
+    ],
+    "hooks": [
+     {
+      "name": "db-check",
+      "service": "app",
+      "command": [
+       "/bin/true"
+      ],
+      "when": [
+       "start",
+       "db_upgraded"
+      ]
+     }
+    ]
+   },
+   "error": ""
+  },
+  {
+   "name": "verify hook wrong trigger",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql",
+      "verify": [
+       {
+        "hook": "db-check"
+       }
+      ]
+     }
+    ],
+    "hooks": [
+     {
+      "name": "db-check",
+      "service": "app",
+      "command": [
+       "/bin/true"
+      ],
+      "when": [
+       "start"
+      ]
+     }
+    ]
+   },
+   "error": "databases[0] (db): verify hook \"db-check\" is not a hook with when: [db_upgraded]"
+  },
+  {
+   "name": "verify hook missing",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql",
+      "verify": [
+       {
+        "hook": "nope"
+       }
+      ]
+     }
+    ]
+   },
+   "error": "databases[0] (db): verify hook \"nope\" is not a hook with when: [db_upgraded]"
+  },
+  {
+   "name": "database-only backup ok",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql",
+      "database_only_backup": true
+     }
+    ]
+   },
+   "error": ""
+  },
+  {
+   "name": "too many",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:18.7-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "d0",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql"
+     },
+     {
+      "service": "d1",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql"
+     },
+     {
+      "service": "d2",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql"
+     },
+     {
+      "service": "d3",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql"
+     },
+     {
+      "service": "d4",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql"
+     },
+     {
+      "service": "d5",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql"
+     },
+     {
+      "service": "d6",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql"
+     },
+     {
+      "service": "d7",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql"
+     },
+     {
+      "service": "d8",
+      "engine": "postgres",
+      "major": 18,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql"
+     }
+    ]
+   },
+   "error": "databases: at most 8 entries"
+  }
+ ]
+}

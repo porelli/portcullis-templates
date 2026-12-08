@@ -307,3 +307,15 @@ tests:
 
 ai:
   unsupported: "Signs people in with its own Mozilla accounts, not Portcullis identities, and Sync data is end-to-end encrypted; no MCP server known (surveyed 2026-11-26)"
+
+# The database servers this template bundles (contract §13.19): the Hub
+# upgrades their data when a version moves a major. Accepting a new major:
+# bump major, list the old one in upgrade_from, keep runs_with honest
+# (docs: manifest reference, databases).
+databases:
+  - service: firefox-sync-fxa-db
+    engine: postgres
+    major: 17
+    volume: firefox-sync-fxa-db-data
+    data_path: /var/lib/postgresql/data
+    clients: [firefox-sync-fxa-init]

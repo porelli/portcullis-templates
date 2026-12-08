@@ -58,3 +58,14 @@ ai:
     name: "etnperlong/firefly-iii-mcp"
     source: "https://github.com/etnperlong/firefly-iii-mcp"
     note: "community, 91★, last change Jun 2025, PAT or OAuth (surveyed 2026-11-06)"
+
+# The database servers this template bundles (contract §13.19): the Hub
+# upgrades their data when a version moves a major. Accepting a new major:
+# bump major, list the old one in upgrade_from, keep runs_with honest
+# (docs: manifest reference, databases).
+databases:
+  - service: firefly-db
+    engine: postgres
+    major: 16
+    volume: firefly-db-data
+    data_path: /var/lib/postgresql/data

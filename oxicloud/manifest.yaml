@@ -91,3 +91,15 @@ tests:
 # AI support (contracts §3.2): why the AI can't act in this app.
 ai:
   unsupported: "No official or vetted community MCP server known (surveyed 2026-11-05)"
+
+# The database servers this template bundles (contract §13.19): the Hub
+# upgrades their data when a version moves a major. Accepting a new major:
+# bump major, list the old one in upgrade_from, keep runs_with honest
+# (docs: manifest reference, databases).
+databases:
+  - service: oxicloud-db
+    engine: postgres
+    major: 17
+    volume: oxicloud-db-data
+    data_path: /var/lib/postgresql/data
+    clients: [oxicloud-init]
