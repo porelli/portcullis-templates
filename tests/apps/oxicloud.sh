@@ -198,11 +198,13 @@ printf 'Travel notes: the %s is a marsupial.\n' "$WORD" > "$TMPS/notes-$R.txt"
 CODE=$( { printf 'header = "Authorization: Bearer %s"\n' "${TOKEN_OF[alice]}"; } \
   | curl --config - -s -o "$TMPS/out" -w '%{http_code}' -T "$TMPS/notes-$R.txt" "http://${IP}:8086/webdav/notes-$R.txt" || echo 000)
 [[ "$CODE" == 20[14] ]] && pass "alice uploaded notes-$R.txt (WebDAV)" || fail "upload: HTTP $CODE $(head -c 300 "$TMPS/out")"
-# search TOKEN TERM: GET /api/search (the answer in $TMPS/out).
-search() { api "$1" GET "/api/search?query=$2&resource_types=file"; }
+# search TOKEN TERM [LIMIT]: GET /api/search (the answer in $TMPS/out).
+# OxiCloud caches each (person, query) answer for 5 minutes, so every poll
+# asks with another page size.
+search() { api "$1" GET "/api/search?query=$2&resource_types=file&limit=${3:-50}"; }
 found=
-for _ in $(seq 1 30); do
-  CODE=$(search "${TOKEN_OF[alice]}" "$WORD")
+for i in $(seq 1 30); do
+  CODE=$(search "${TOKEN_OF[alice]}" "$WORD" $((10 + i)))
   if [ "$CODE" = 200 ] && jq -e --arg n "notes-$R.txt" '[.items[] | select(.resource.name == $n and .meta.via == "content")] | length == 1' "$TMPS/out" >/dev/null 2>&1; then
     found=1; break
   fi
