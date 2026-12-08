@@ -170,6 +170,11 @@
       "type": "array",
       "maxItems": 8,
       "items": {"$ref": "#/$defs/database"}
+    },
+    "derived_volumes": {
+      "description": "Contracts §3 (NEW, full-text search): compose volume keys whose contents the app rebuilds by itself (e.g. a search index). The Hub's backups skip them and a restore leaves them empty (§11.5, §11.6). Each entry is a top-level compose volume, listed once (tests/validate.py check_derived_volumes).",
+      "type": "array",
+      "items": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$"}
     }
   },
   "allOf": [

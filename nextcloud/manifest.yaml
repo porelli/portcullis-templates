@@ -12,6 +12,8 @@ long_description: |
   Portcullis signs people in through Nextcloud's official OpenID Connect app, with no password login. Only members of the access group can sign in, and members of the admin group are Nextcloud administrators. Files can be shared publicly through share links.
 
   With AI support on, an MCP server lets people's AI assistants work with their files, calendars and contacts.
+
+  Optional full-text search (a setup choice, off by default) finds files by what they contain, not just their names, and only files the person can open. It runs an Elasticsearch server next to Nextcloud (about 1.5 GiB more memory while on). Elasticsearch is under the Elastic License 2.0: free to run for yourself, but source-available rather than open source.
 instances: multi
 
 auth:
@@ -136,9 +138,21 @@ auth:
 
     **Keycloak must be reachable at a public name and address:** Nextcloud's HTTP client refuses hosts with a local TLD (`.local`, `.lan`, ...) or a private address (`allow_local_remote_servers` stays off; `user_oidc` has no switch scoped to the provider), so with split DNS or a LAN-only domain `user_oidc` answers "Could not reach the OpenID Connect provider". Never set `user_oidc`'s `httpclient.allowselfsigned` (it turns TLS verification off).
 
-    **Upgrades:** the image is pinned; Nextcloud only upgrades one major version at a time, so step through every major (e.g. 33 → 34 → 35) and never skip one. Keep `nextcloud` and `nextcloud-cron` on the same image.
+    **Upgrades:** the image is pinned; Nextcloud only upgrades one major version at a time, so step through every major (e.g. 33 → 34 → 35) and never skip one. Keep `nextcloud`, `nextcloud-cron` and `nextcloud-search-indexer` on the same image (CI checks it). A Nextcloud major bump also bumps the three full-text search apps (below), which are pinned for one major.
 
     **Database:** chosen at setup (PostgreSQL on `nextcloud-postgres`, the default, MySQL / MariaDB on `nextcloud-mariadb`, each under its own compose profile, or SQLite in the data volume) and fixed after the first start. Switching means a new instance with the other choice and moving the data across (e.g. with Nextcloud's `occ db:convert-type`). The PostgreSQL server's major is upgraded by the Hub (the instance's Database card); never bump the MariaDB server's major in place.
+
+    **Full-text search** (setup choice, off by default; it can be turned on and off later, a restart): Nextcloud's own apps `fulltextsearch` 34.0.3, `fulltextsearch_elasticsearch` 34.0.3 and `files_fulltextsearch` 34.0.2, pinned by version and sha256 and installed by `setup.sh`, index file contents into **Elasticsearch 9.5** (`nextcloud-search`).
+
+    - **Licence:** Elasticsearch's image is under the **Elastic License 2.0** (ELv2): source-available, free to self-host for your own people; you may not offer it to others as a managed service. Nextcloud's app supports only Elasticsearch (not OpenSearch).
+    - **What is indexed:** each person's own files and what is shared with them: plain text, PDF and Office documents up to 20 MB (local storage only; no ZIP, team folders, external storage, OCR or other apps' data). Results show only files the person can open: Elasticsearch filters by owner, shares and current groups, and Nextcloud checks every hit again in the person's own folder.
+    - **When:** new and changed files are searchable after Nextcloud's background job ran (about 12–15 minutes; a new share also shows up then, while a removed share hides the file at once). The first indexing of existing files runs in `nextcloud-search-indexer` and can take hours on a large instance; its log is the progress (`docker logs portcullis-<instance>-nextcloud-search-indexer-1`). It never holds Nextcloud's start: files work while Elasticsearch is down.
+    - **Isolation:** Elasticsearch is on the instance's internal network `search` only: no Traefik router, no host port, no `portcullis-proxy`, no internet access. Security is on; Nextcloud uses a least-privilege account `nextcloud` (indices `nextcloud*` only), never the `elastic` superuser, and its password is stored encrypted in Nextcloud's app config, never passed on a command line.
+    - **Memory:** a fixed 512 MiB heap (1 GiB limit) plus the indexer (1 GiB limit). Keep it off on servers under 4 GiB.
+    - **Backups:** the index volume `nextcloud-search-data` is not backed up (`derived_volumes`): after a restore the indexer rebuilds it by itself (search finds files again once the rebuild reached them). After Off the volume stays; remove it by hand (`docker volume rm`) if you don't turn search on again. Turning it on again rebuilds the index (changes made while it was off were missed).
+    - **Rebuild by hand:** remove the `nextcloud-search-data` volume and restart, or run `occ fulltextsearch:reset` in `nextcloud-search-indexer` and restart it.
+    - **Disk:** Elasticsearch's own disk watermarks stay on: when the disk is nearly full, the index goes read-only until space is freed (search still answers; new files aren't indexed).
+    - **Upgrades:** Elasticsearch minors and patches follow Dependabot; a major is a manual change, and the index is rebuilt, not migrated.
 
     **Settings:** the default storage quota and the trash retention are applied live through `occ` by the `apply-settings` hook (`apply-settings.php`, run by the Hub as `www-data` in the nextcloud container at start and after every save; idempotent, exits non-zero on any `occ` failure). Quotas set per user in Nextcloud's Users page still win over the default.
 
@@ -170,8 +184,12 @@ hooks:
     when: [ai]
     timeout: 10m
 
+# The full-text search index is rebuilt by nextcloud-search-indexer, so
+# backups skip it (contracts §11.5).
+derived_volumes: [nextcloud-search-data]
+
 settings:
-  sections: [Database, Files]
+  sections: [Database, Files, Search]
   options:
     # Setup choice (contracts §13.18): asked before the first start, fixed
     # after it (the data lives in that database).
@@ -197,6 +215,30 @@ settings:
         postgres: [db-postgres]
       applies: restart
       delivery: [{env: NEXTCLOUD_DATABASE}]
+    # Setup choice (contracts §13.18), not fixed: Off / On later is a
+    # restart. On starts the profile fts (Elasticsearch, its init job, the
+    # indexer); the Hub shows the memory it adds.
+    - key: fulltext_search
+      label: Full-text search
+      description: >
+        Find files by their contents, not just their names. Runs a search
+        server (Elasticsearch, Elastic License 2.0) next to Nextcloud: about
+        1.5 GiB more memory while on, plus disk for the index. New files
+        are searchable within about 15 minutes; the first indexing of
+        existing files can take hours.
+      section: Search
+      type: enum
+      options:
+        - {value: "off", label: "Off"}
+        - {value: "on", label: "On"}
+      default: "off"
+      scope: instance
+      setup: true
+      profiles:
+        "off": []
+        "on": [fts]
+      applies: restart
+      delivery: [{env: NEXTCLOUD_FULLTEXT_SEARCH}]
     - key: default_quota
       label: Default storage quota
       description: >
@@ -231,6 +273,12 @@ env:
     generate: random
   - key: NEXTCLOUD_DB_PASSWORD
     description: Password of the nextcloud account on the MySQL / MariaDB or PostgreSQL server (setting database)
+    generate: random
+  - key: NEXTCLOUD_SEARCH_ADMIN_PASSWORD
+    description: Password of Elasticsearch's elastic superuser (full-text search; only nextcloud-search and its init job get it)
+    generate: random
+  - key: NEXTCLOUD_SEARCH_PASSWORD
+    description: Password of Nextcloud's least-privilege Elasticsearch account nextcloud (full-text search)
     generate: random
 
 keycloak_clients:

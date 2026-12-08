@@ -143,4 +143,85 @@ case "${out%% *}" in
   *) fail "WebDAV: $out (expected 401)" ;;
 esac
 
+
+# ── Content search (built in, always on: user ruling 2026-12-07) ──
+section "OxiCloud content search"
+if grep -q 'OXICLOUD_ENABLE_CONTENT_SEARCH' "$COMPOSE" && ! grep -Eq 'OXICLOUD_ENABLE_CONTENT_SEARCH: "?true"?$' "$COMPOSE"; then
+  fail "compose switches content search off"
+else
+  pass "content search stays on (OxiCloud's default; no setting)"
+fi
+# No SSO in a shell test: an admin row in OxiCloud's own database and
+# tokens signed with the instance's JWT secret (HS256, as OxiCloud mints
+# them); alice and bob are created through the admin API, which gives
+# each a personal drive. Tokens and the secret never go on argv.
+TMPS=$(mktemp -d)
+# mint_jwt ID USERNAME ROLE: an access token (the secret from env).
+mint_jwt() {
+  python3 - "$1" "$2" "$3" <<'PY'
+import base64, hashlib, hmac, json, os, sys, time, uuid
+b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+now = int(time.time())
+head = b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
+body = b64(json.dumps({"sub": sys.argv[1], "exp": now + 3600, "iat": now, "jti": str(uuid.uuid4()),
+                       "username": sys.argv[2], "email": sys.argv[2] + "@example.invalid", "role": sys.argv[3]}).encode())
+sig = b64(hmac.new(os.environ["OXICLOUD_JWT_SECRET"].encode(), (head + "." + body).encode(), hashlib.sha256).digest())
+print(head + "." + body + "." + sig)
+PY
+}
+# api TOKEN METHOD PATH [JSON]: body in $TMPS/out, HTTP code printed; the
+# token reaches curl on stdin, the request body through a file.
+api() {
+  local data=()
+  if [ -n "${4:-}" ]; then printf '%s' "$4" > "$TMPS/body"; data=(--data-binary "@$TMPS/body"); fi
+  { printf 'header = "Authorization: Bearer %s"\n' "$1"; } \
+    | curl --config - -s -o "$TMPS/out" -w '%{http_code}' -X "$2" -H 'Content-Type: application/json' \
+      ${data[@]+"${data[@]}"} "http://${IP}:8086$3" || echo 000
+}
+ADMIN_ID=$(docker exec portcullis-oxicloud-db-1 psql -U oxicloud -d oxicloud -tAc \
+  "INSERT INTO auth.users (username, email, role) VALUES ('ci-search-admin', 'ci-search-admin@example.invalid', 'admin') RETURNING id" 2>&1 | head -1)
+ADMIN_TOKEN=$(mint_jwt "$ADMIN_ID" ci-search-admin admin)
+declare -A UID_OF TOKEN_OF
+for u in alice bob; do
+  CODE=$(api "$ADMIN_TOKEN" POST /api/admin/users "{\"username\":\"$u\",\"password\":\"$(openssl rand -hex 16)\",\"email\":\"$u@example.invalid\"}")
+  UID_OF[$u]=$(jq -r '.user.id // .id // empty' "$TMPS/out" 2>/dev/null)
+  if [ "$CODE" = 201 ] && [ -n "${UID_OF[$u]}" ]; then
+    pass "admin API created $u"
+  else
+    fail "creating $u: HTTP $CODE $(head -c 300 "$TMPS/out")"
+  fi
+  TOKEN_OF[$u]=$(mint_jwt "${UID_OF[$u]:-00000000-0000-0000-0000-000000000000}" "$u" user)
+done
+R=$(openssl rand -hex 4)
+WORD="numbat$R"
+printf 'Travel notes: the %s is a marsupial.\n' "$WORD" > "$TMPS/notes-$R.txt"
+CODE=$( { printf 'header = "Authorization: Bearer %s"\n' "${TOKEN_OF[alice]}"; } \
+  | curl --config - -s -o "$TMPS/out" -w '%{http_code}' -T "$TMPS/notes-$R.txt" "http://${IP}:8086/webdav/notes-$R.txt" || echo 000)
+[[ "$CODE" == 20[14] ]] && pass "alice uploaded notes-$R.txt (WebDAV)" || fail "upload: HTTP $CODE $(head -c 300 "$TMPS/out")"
+# search TOKEN TERM [LIMIT]: GET /api/search (the answer in $TMPS/out).
+# OxiCloud caches each (person, query) answer for 5 minutes, so every poll
+# asks with another page size.
+search() { api "$1" GET "/api/search?query=$2&resource_types=file&limit=${3:-50}"; }
+found=
+for i in $(seq 1 30); do
+  CODE=$(search "${TOKEN_OF[alice]}" "$WORD" $((10 + i)))
+  if [ "$CODE" = 200 ] && jq -e --arg n "notes-$R.txt" '[.items[] | select(.resource.name == $n and .meta.via == "content")] | length == 1' "$TMPS/out" >/dev/null 2>&1; then
+    found=1; break
+  fi
+  sleep 2
+done
+if [ -n "$found" ]; then
+  pass "alice finds notes-$R.txt by its content (meta.via content, snippet: $(jq -r '.items[0].meta.snippet // "-"' "$TMPS/out" | head -c 80))"
+else
+  fail "alice doesn't find notes-$R.txt by '$WORD': HTTP $CODE $(head -c 400 "$TMPS/out")"
+fi
+CODE=$(search "${TOKEN_OF[bob]}" "$WORD")
+if [ "$CODE" = 200 ] && [ "$(jq '.items | length' "$TMPS/out")" = 0 ] && [ "$(jq '.total // 0' "$TMPS/out")" = 0 ] \
+    && ! grep -q "notes-$R\|$WORD" "$TMPS/out"; then
+  pass "bob (no access) finds nothing: no item, total 0, no snippet"
+else
+  fail "bob's search: HTTP $CODE $(head -c 400 "$TMPS/out")"
+fi
+rm -rf "$TMPS"
+
 compose_down "$APP_ID"
