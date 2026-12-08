@@ -86,6 +86,12 @@ keycloak_clients:
   - client_id: netbird-dashboard
     secret_env: NETBIRD_OIDC_CLIENT_SECRET
     redirect_uri: "https://{{HOST_NETBIRD_DASH}}/*"
+    # The dashboard's logout (@axa-fr/react-oidc logout("/") and, from its
+    # "session lost" page, logout("")) sends post_logout_redirect_uri =
+    # its origin + "/" or the bare origin.
+    post_logout_redirect_uris:
+      - "https://{{HOST_NETBIRD_DASH}}/"
+      - "https://{{HOST_NETBIRD_DASH}}"
     name: NetBird Dashboard
 
 config_files: []
@@ -113,6 +119,9 @@ tests:
         return r.ok ? (await r.json()).email : 'HTTP ' + r.status; } return null; })()
       equals: "{email}"
       wait: 30
+    logout:
+      click: ["[data-testid=user-dropdown]", "[role=menuitem]:has-text('Log out')"]
+      lands: /
     # NetBird holds every later user in "pending approval" until the owner
     # approves them, so the outsider is refused by NetBird itself.
     expected_fail:

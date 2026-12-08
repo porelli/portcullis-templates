@@ -23,9 +23,14 @@ CONTRIBUTING.md, "Sign-in test"):
   5. asserts: e2emember is signed in (`signed_in`, with its username) and has
      no admin rights (`admin`); e2eadmin has them; e2eoutsider is refused
      (403 from group-gate, or the app's own denial). No password field on
-     the way, unless the manifest documents one (`password`).
+     the way, unless the manifest documents one (`password`);
+  6. with `logout`, e2eadmin then logs out through the app: Keycloak's
+     end-session endpoint must send the browser to the app's `lands` page
+     (the client's post_logout_redirect_uri, registered like the Hub does),
+     never to its "Invalid redirect uri" page; afterwards the app no longer
+     sees the user signed in and Keycloak holds no session of theirs.
 
-`expected_fail: {member|admin|outsider: reason}` marks a known failure: it is
+`expected_fail: {member|admin|outsider|logout: reason}` marks a known failure: it is
 reported, not fatal; if it passes, the run fails so the marker gets removed.
 `skip: reason` (public / custom / mtls apps only, validate.py) skips the app.
 
@@ -331,10 +336,39 @@ def keycloak_token() -> str:
     return out["access_token"]
 
 
+def post_logout_uris(c: Dict[str, Any]) -> List[str]:
+    """A keycloak_clients entry's post_logout_redirect_uri(s), hosts expanded."""
+    raw = c.get("post_logout_redirect_uris") or [c.get("post_logout_redirect_uri")]
+    return [subst(u) for u in raw if u]
+
+
+def client_attributes(c: Dict[str, Any]) -> Dict[str, str]:
+    """The client attributes the Hub sets: its owner tag and, when the
+    template declares any, the valid post logout redirect URIs."""
+    attrs = {"portcullis.hub.template": APP}
+    pl = post_logout_uris(c)
+    if pl:
+        attrs["post.logout.redirect.uris"] = "##".join(pl)
+    return attrs
+
+
+def keycloak_user_sessions(user: str) -> Optional[int]:
+    """How many Keycloak sessions user has (None: unknown user)."""
+    tok = keycloak_token()
+    base = f"{KEYCLOAK_URL}/admin/realms/{REALM}"
+    _, found = http("GET", f"{base}/users?exact=true&username={urllib.parse.quote(user)}", token=tok)
+    if not found:
+        return None
+    _, sessions = http("GET", f"{base}/users/{found[0]['id']}/sessions", token=tok)
+    return len(sessions or [])
+
+
 def keycloak_setup() -> None:
     """The Hub's RegisterClient (internal/keycloak): confidential client,
     standard flow only, scopes profile + email (or email-unverified) + acr +
-    groups; then an LDAP sync so group memberships are current."""
+    groups, the post-logout redirect URIs (post.logout.redirect.uris, "##"
+    between them; none declared = no attribute); then an LDAP sync so group
+    memberships are current."""
     tok = keycloak_token()
     base = f"{KEYCLOAK_URL}/admin/realms/{REALM}"
     _, scopes = http("GET", f"{base}/client-scopes", token=tok)
@@ -347,7 +381,7 @@ def keycloak_setup() -> None:
                "protocol": "openid-connect", "publicClient": False,
                "secret": os.environ.get(c.get("secret_env") or "", ""), "redirectUris": uris,
                "standardFlowEnabled": True, "directAccessGrantsEnabled": False,
-               "attributes": {"portcullis.hub.template": APP},
+               "attributes": client_attributes(c),
                "defaultClientScopes": ["profile", want_email, "acr", "groups", "basic", "roles", "web-origins"]}
         code, _ = http("POST", f"{base}/clients", rep, tok, ok=(201, 409))
         _, found = http("GET", f"{base}/clients?clientId={urllib.parse.quote(c['client_id'])}", token=tok)
@@ -363,7 +397,8 @@ def keycloak_setup() -> None:
             for kind in ("default", "optional"):
                 http("DELETE", f"{base}/clients/{cid}/{kind}-client-scopes/{scope_id[drop_email]}", token=tok,
                      ok=(200, 204, 404))
-        log(f"Keycloak: client {c['client_id']} -> {', '.join(uris)}")
+        pl = post_logout_uris(c)
+        log(f"Keycloak: client {c['client_id']} -> {', '.join(uris)}" + (f"; post-logout {', '.join(pl)}" if pl else ""))
     # LDAP federation: full user sync + group mapper sync (tests/lib.sh lldap_sync_keycloak).
     _, comps = http("GET", f"{base}/components?type=org.keycloak.storage.UserStorageProvider", token=tok)
     for comp in comps or []:
@@ -1071,6 +1106,100 @@ class Flow:
         return False, last or f"stuck at {page.url.split('?')[0]}"
 
 
+KC_LOGOUT_PATH = f"/realms/{REALM}/protocol/openid-connect/logout"
+KC_ERROR_TEXTS = ("invalid redirect uri", "invalid_redirect_uri", "invalid parameter: redirect_uri", "we are sorry")
+
+
+def logout_check(flow: "Flow", host: str) -> Tuple[bool, str]:
+    """tests.signin.logout: from the signed-in app, click the app's logout.
+    Passes when the browser goes through Keycloak's end-session endpoint
+    (never its error page) to https://<host><lands>, the app then no longer
+    sees the user signed in, and Keycloak holds no session of theirs."""
+    from playwright.sync_api import Error as PWError
+    spec = SIGNIN["logout"]
+    page = flow.page
+    want = f"https://{host}{subst(spec['lands'], flow.user)}"
+    requests: List[str] = []                 # main-frame navigation requests, in order
+    kc: List[Tuple[int, str]] = []           # Keycloak end-session responses
+    landed: List[Tuple[int, str]] = []       # responses for the landing page
+
+    def bare(u: str) -> str:
+        return u.split("#", 1)[0].split("?", 1)[0]
+
+    def on_request(req) -> None:
+        try:
+            if req.is_navigation_request() and req.frame == page.main_frame:
+                requests.append(req.url)
+        except PWError:
+            pass
+
+    def on_response(resp) -> None:
+        try:
+            if not (resp.request.is_navigation_request() and resp.frame == page.main_frame):
+                return
+            if host_of(resp.url) == AUTH_HOST and urllib.parse.urlsplit(resp.url).path == KC_LOGOUT_PATH:
+                kc.append((resp.status, resp.url))
+            elif bare(resp.url) == want:
+                landed.append((resp.status, resp.url))
+        except PWError:
+            pass
+
+    page.on("request", on_request)
+    page.on("response", on_response)
+    try:
+        if spec.get("url"):
+            goto(page, f"https://{host}{subst(spec['url'], flow.user)}")
+        elif host_of(page.url) != host:
+            goto(page, f"https://{host}{SIGNIN.get('path', '/')}")
+        page.wait_for_timeout(1500)
+        shot(page, "logout-before")
+        for sel in spec["click"]:
+            try:
+                page.locator(sel).first.click(timeout=15_000)
+            except PWError as e:
+                shot(page, "logout-click")
+                return False, f"click {sel}: {str(e).splitlines()[0]}"
+            page.wait_for_timeout(700)
+        deadline = time.time() + int(spec.get("wait", 30))
+        confirmed = False
+        while time.time() < deadline:
+            if on_login_pages(page):
+                text = body_text(page).lower()
+                bad = next((t for t in KC_ERROR_TEXTS if t in text), "")
+                if bad or any(code >= 400 for code, _ in kc):
+                    shot(page, "logout-keycloak-error")
+                    return False, (f"Keycloak refused the logout at {bare(page.url)}: "
+                                   f"{body_text(page)[:200]!r} (end-session HTTP {[c for c, _ in kc]})")
+                # No id_token_hint: Keycloak asks first; the person confirms.
+                if visible(page, "#kc-logout") and not confirmed:
+                    shot(page, "logout-confirm")
+                    page.click("#kc-logout")
+                    confirmed = True
+            if kc and landed:
+                break
+            page.wait_for_timeout(1000)
+        shot(page, "logout-after")
+        path = " -> ".join(bare(u) for u in requests[-8:]) or "no navigation"
+        if not kc:
+            return False, f"the logout never reached Keycloak's end-session endpoint ({path})"
+        if not landed:
+            return False, f"Keycloak's end-session endpoint (HTTP {kc[-1][0]}) never sent the browser to {want} ({path})"
+        if landed[0][0] >= 400:
+            return False, f"{want}: HTTP {landed[0][0]} after the logout ({path})"
+        page.wait_for_timeout(2000)
+        still, sev = flow._check_once(SIGNIN["signed_in"], host)
+        if still:
+            return False, f"landed on {want}, but the app still sees the user signed in ({sev})"
+        sessions = keycloak_user_sessions(flow.user)
+        if sessions:
+            return False, f"landed on {want}, but Keycloak still holds {sessions} session(s) of {flow.user}"
+        return True, (f"{flow.user}: end-session HTTP {kc[-1][0]} -> {want} (HTTP {landed[0][0]})"
+                      f"{', confirmed on Keycloak' if confirmed else ''}; signed out of the app ({sev}) and of Keycloak")
+    finally:
+        page.remove_listener("request", on_request)
+        page.remove_listener("response", on_response)
+
+
 def outsider_refused_on(flow: "Flow", host: str) -> Tuple[bool, str]:
     """The outsider, signed in to Portcullis, opens the admin host: refused
     there too; behind group-gate, by group-gate itself (its 403, its page,
@@ -1189,6 +1318,9 @@ def run_role(browser, role: str, host: str, user: str = "") -> None:
             record("admin", is_admin, f"{user} signed in ({ev}); admin: {aev}{pw_note}", xf, flow.page, flow.seen, flow.marks)
         else:
             record("admin", True, f"{user} signed in ({ev}); no admin role in this app{pw_note}", xf)
+        if ok and SIGNIN.get("logout"):
+            lok, lev = logout_check(flow, host)
+            record("logout", lok, lev, XFAIL.get("logout"), flow.page, flow.seen, flow.marks)
     except Exception as e:  # noqa: BLE001 - a broken step is a failed check, never an expected one
         traceback.print_exc()
         record(check, False, f"{type(e).__name__}: {e}")

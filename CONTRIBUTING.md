@@ -227,6 +227,7 @@ app from fresh volumes. It checks:
 | `member` | `e2emember` is signed in (`signed_in`), with its username; with an `admin` check, it is **not** admin |
 | `admin` | `e2eadmin` is signed in and `admin` holds |
 | `outsider` | `e2eoutsider` never gets signed in: where group-gate decides (forward-auth, header-auth, login-path gates) only group-gate's refusal counts (HTTP 403, its page and its `DENIED` log line); the app's own denial otherwise |
+| `logout` | with `logout`: after `e2eadmin` signs in, the `click` selectors log out; the browser goes through Keycloak's end-session endpoint (never its "Invalid redirect uri" page) to `https://<host><lands>`, the app no longer passes `signed_in`, and Keycloak holds no session of the user |
 
 Each setup link must register exactly one passkey. A marked expected failure
 must fail the way its `match` regex says, and not as `not_match` says,
@@ -260,6 +261,11 @@ tests:
       # host: "{{HOST_APP_ADMIN}}"  # optional: an admin UI on a host of its own (firefox-sync-fxa);
       #                             # the outsider must then get group-gate's 403 there too
       # refused: "fxa-gate: ..."    # optional: the text a member's refusal must show (who refuses)
+    logout:                      # optional: an app whose logout ends the Keycloak session (RP-initiated logout)
+      click: ["[data-testid=user-menu]", "text=\"Log out\""]   # selectors clicked in order
+      lands: /login              # where Keycloak must send the browser back: the path of a
+                                 # keycloak_clients[].post_logout_redirect_uri(s) (validate.py)
+      # url: /settings           # optional: open this page first; wait: 30 (seconds, default 30)
     password: "why a password field is expected"   # e.g. a documented break-glass login
     setup:                       # optional: post-start steps an admin would do (e.g. an API key setting)
       - {service: headscale, command: [headscale, apikeys, create], save_env: HEADSCALE_API_KEY}   # user: run as
@@ -290,7 +296,8 @@ user system (Pi-hole, Scrutiny) check the app page itself.
 Rules (`validate.py`): every template has `tests.signin`; `skip: "<reason>"`
 is only for `public`, `custom` and `mtls` apps (no Portcullis user sign-in to
 drive — docs, Plex via plex.tv, Vault UI's client-certificate tier);
-`group_admin: true` needs `admin`; gated (forward-auth / header-auth) apps
+`group_admin: true` needs `admin`; `logout.lands` must be the path of a
+`post_logout_redirect_uri(s)` of the app's `keycloak_clients`; gated (forward-auth / header-auth) apps
 never mark `expected_fail.outsider`. A native-OIDC app with
 `group_access: false` that lets every Portcullis user in marks
 `expected_fail.outsider` until the Hub restricts Keycloak clients per app.

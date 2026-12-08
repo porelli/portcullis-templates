@@ -898,6 +898,73 @@ class SigninTest(Case):
 
 
 
+CLIENT = ("keycloak_clients:\n  - client_id: demo\n    secret_env: DEMO_SECRET\n    name: Demo\n"
+          "    redirect_uri: \"https://{{HOST_DEMO}}/cb\"\n{pl}env:\n")
+
+
+class PostLogoutTest(Case):
+    """keycloak_clients[].post_logout_redirect_uri(s) (contracts §8) and
+    tests.signin.logout."""
+
+    def client(self, pl: str, instances: str = "multi") -> List[str]:
+        if instances == "single":
+            self.run_template(instances="single", volume="\n    name: portcullis_demo-data", notes=" Single instance.")
+        else:
+            self.run_template()
+        self.rewrite_manifest("env:\n", CLIENT.format(pl=pl))
+        return self.recheck()
+
+    def test_accepted(self) -> None:
+        self.assertClean(self.client('    post_logout_redirect_uri: "https://{{HOST_DEMO}}/login"\n'))
+        self.assertClean(self.client('    post_logout_redirect_uris: ["https://{{HOST_DEMO}}/", "https://{{HOST_DEMO}}"]\n'))
+        self.assertClean(self.client('    post_logout_redirect_uri: "https://other.{{DOMAIN}}/login"\n', instances="single"))
+
+    def test_refused_by_the_schema(self) -> None:
+        for bad in ('"http://{{HOST_DEMO}}/login"', '"https://{{HOST_DEMO}}/*"', '"https://{{HOST_DEMO}}/a*b"', '"+"', '"*"',
+                    '"https://{{HOST_DEMO}}/login?x=1"', '"https://{{HOST_DEMO}}/login#x"', '"https://evil.example.com/"',
+                    '"https://u@{{HOST_DEMO}}/"'):
+            with self.subTest(bad=bad):
+                self.assertNotEqual(self.client(f"    post_logout_redirect_uri: {bad}\n"), [])
+                self.assertNotEqual(self.client(f"    post_logout_redirect_uris: [{bad}]\n"), [])
+        self.assertNotEqual(self.client("    post_logout_redirect_uris: []\n"), [])
+        self.assertNotEqual(self.client('    post_logout_redirect_uri: "https://{{HOST_DEMO}}/a"\n'
+                                        '    post_logout_redirect_uris: ["https://{{HOST_DEMO}}/b"]\n'), [])
+
+    def test_unknown_host_router(self) -> None:
+        self.assertError(self.client('    post_logout_redirect_uri: "https://{{HOST_NOPE}}/login"\n'), "{{HOST_NOPE}} names no host router")
+        self.assertError(self.client('    post_logout_redirect_uris: ["https://{{HOST_NOPE}}/"]\n'), "{{HOST_NOPE}} names no host router")
+
+    def test_multi_never_names_domain(self) -> None:
+        for u in ("https://auth.{{DOMAIN}}/login", "https://other.{{DOMAIN}}/"):
+            with self.subTest(u=u):
+                self.assertError(self.client(f'    post_logout_redirect_uri: "{u}"\n'), "names {{DOMAIN}}")
+                self.assertError(self.client(f'    post_logout_redirect_uris: ["https://{{{{HOST_DEMO}}}}/", "{u}"]\n'), "names {{DOMAIN}}")
+
+    def test_multi_own_host_as_domain(self) -> None:
+        self.assertError(self.client('    post_logout_redirect_uri: "https://demo.{{DOMAIN}}/login"\n'), "use {{HOST_DEMO}} for its own host")
+
+    def test_logout_check_lands_on_a_registered_uri(self) -> None:
+        pl = '    post_logout_redirect_uri: "https://{{HOST_DEMO}}/login"\n'
+        logout = "    logout:\n      click: [\"#menu\", \"#logout\"]\n      lands: {lands}\n    admin:\n"
+        self.client(pl)
+        self.rewrite_manifest("    admin:\n", logout.format(lands="/login"))
+        self.assertClean(self.recheck())
+        self.client(pl)
+        self.rewrite_manifest("    admin:\n", logout.format(lands="/"))
+        self.assertError(self.recheck(), "tests.signin.logout.lands / is not the path")
+        self.client("")
+        self.rewrite_manifest("    admin:\n", logout.format(lands="/login"))
+        self.assertError(self.recheck(), "tests.signin.logout.lands /login is not the path")
+        self.client(pl)
+        self.rewrite_manifest("    admin:\n", "    logout:\n      lands: /login\n    admin:\n")
+        self.assertNotEqual(self.recheck(), [])   # click is required
+
+    def test_logout_may_be_an_expected_failure(self) -> None:
+        self.client('    post_logout_redirect_uri: "https://{{HOST_DEMO}}/login"\n')
+        self.rewrite_manifest("    admin:\n", "    expected_fail:\n      logout: {reason: \"a long enough reason\", match: \"Invalid\"}\n    admin:\n")
+        self.assertClean(self.recheck())
+
+
 LINKS = "links:\n  website: https://demo.example.org/\n  source: https://github.com/example/demo\n"
 
 
@@ -5260,6 +5327,33 @@ def load_app_signin(app: str) -> Any:
         spec.loader.exec_module(mod)
     return mod
 
+
+
+class TestAppSigninPostLogout(unittest.TestCase):
+    """app_signin.py registers the post-logout redirect URIs as the Hub does:
+    post.logout.redirect.uris, the expanded URIs joined with "##"; a client
+    without any gets no such attribute."""
+
+    def test_attributes(self) -> None:
+        for app, want in (("oxicloud", "https://drive.portcullis.local/login"),
+                          ("netbird", "https://netbird.portcullis.local/##https://netbird.portcullis.local"),
+                          ("vikunja", "https://tasks.portcullis.local/")):
+            with self.subTest(app=app):
+                mod = load_app_signin(app)
+                c = mod.MANIFEST["keycloak_clients"][0]
+                self.assertEqual(mod.client_attributes(c), {"portcullis.hub.template": app, "post.logout.redirect.uris": want})
+        mod = load_app_signin("gitea")
+        for c in mod.MANIFEST["keycloak_clients"]:
+            self.assertEqual(mod.client_attributes(c), {"portcullis.hub.template": "gitea"})
+
+    def test_real_templates_logout_checks_land_on_registered_uris(self) -> None:
+        for app in ("oxicloud", "netbird", "vikunja"):
+            with self.subTest(app=app):
+                mod = load_app_signin(app)
+                lands = mod.SIGNIN["logout"]["lands"]
+                host = mod.main_host()
+                registered = [u for c in mod.MANIFEST["keycloak_clients"] for u in mod.post_logout_uris(c)]
+                self.assertIn(f"https://{host}{lands}", registered)
 
 
 class VPNTests(Case):
