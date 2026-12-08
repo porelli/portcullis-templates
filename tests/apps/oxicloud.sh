@@ -184,7 +184,7 @@ ADMIN_TOKEN=$(mint_jwt "$ADMIN_ID" ci-search-admin admin)
 declare -A UID_OF TOKEN_OF
 for u in alice bob; do
   CODE=$(api "$ADMIN_TOKEN" POST /api/admin/users "{\"username\":\"$u\",\"password\":\"$(openssl rand -hex 16)\",\"email\":\"$u@example.invalid\"}")
-  UID_OF[$u]=$(jq -r '.id // empty' "$TMPS/out" 2>/dev/null)
+  UID_OF[$u]=$(jq -r '.user.id // .id // empty' "$TMPS/out" 2>/dev/null)
   if [ "$CODE" = 201 ] && [ -n "${UID_OF[$u]}" ]; then
     pass "admin API created $u"
   else
