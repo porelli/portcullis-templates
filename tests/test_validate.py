@@ -4657,6 +4657,53 @@ class TestSetup(Case):
         ])
 
 
+    def test_internal_project_network(self) -> None:
+        """A project network declared exactly {internal: true} is allowed
+        (§3 "Networks": a back end only some services reach, no egress);
+        anything else beyond default and portcullis-proxy is refused."""
+        back = svc("search", "    networks: [search]\n")
+        def comp(spec: str) -> str:
+            return s_compose(services=S_INIT + back) + f"  search:\n{spec}"
+        self.cases([
+            ("internal", S_HDR, comp("    internal: true\n"), "", ""),
+            ("not internal", S_HDR, comp("    driver: bridge\n"), "", "networks.search: templates may only use"),
+            ("internal with ipam", S_HDR, comp("    internal: true\n    ipam: {config: [{subnet: 10.9.0.0/24}]}\n"), "",
+             "networks.search: templates may only use"),
+        ])
+
+    def test_derived_volumes(self) -> None:
+        """Mirrors the Hub's internal/templates/derived_test.go
+        TestDerivedVolumes (contract §3 derived_volumes)."""
+        c = s_compose().replace("volumes:\n  demo-data: {}\n", "volumes:\n  demo-data: {}\n  demo-index: {}\n", 1)
+        self.cases([
+            ("derived index", S_HDR + "derived_volumes: [demo-index]\n", c, "", ""),
+            ("none", S_HDR, c, "", ""),
+            ("unknown volume", S_HDR + "derived_volumes: [nope]\n", c, "", "derived_volumes: nope is not a volume of compose.yml"),
+            ("twice", S_HDR + "derived_volumes: [demo-index, demo-index]\n", c, "", "derived_volumes: demo-index is listed twice"),
+            ("not a list", S_HDR + "derived_volumes: demo-index\n", c, "", "derived_volumes"),
+        ])
+
+    def test_lockstep_images(self) -> None:
+        """Lockstep services (validate.py LOCKSTEP_SERVICES) pin the same
+        tag@digest (nextcloud, nextcloud-cron, nextcloud-search-indexer)."""
+        other = "1" * 64
+        same = svc("worker", "").replace("demo/worker:1.0.0", "demo/demo:1.2.3")
+        drift = svc("worker", "").replace(f"demo/worker:1.0.0@sha256:{S_DIGEST}", f"demo/demo:1.2.4@sha256:{other}")
+        digest = svc("worker", "").replace(f"demo/worker:1.0.0@sha256:{S_DIGEST}", f"demo/demo:1.2.3@sha256:{other}")
+        old = v.LOCKSTEP_SERVICES
+        v.LOCKSTEP_SERVICES = {"demo": [("demo", "worker")]}
+        self.addCleanup(setattr, v, "LOCKSTEP_SERVICES", old)
+        self.cases([
+            ("same image", S_HDR, s_compose(services=S_INIT + same), "", ""),
+            ("another tag", S_HDR, s_compose(services=S_INIT + drift), "",
+             "services demo and worker must use the same image (they upgrade together)"),
+            ("another digest", S_HDR, s_compose(services=S_INIT + digest), "",
+             "services demo and worker must use the same image (they upgrade together)"),
+            ("a service gone", S_HDR, s_compose(), "", "lockstep services worker are not in compose.yml"),
+        ])
+        v.LOCKSTEP_SERVICES = {}
+        self.cases([("not listed", S_HDR, s_compose(services=S_INIT + drift), "", "")])
+
     def test_jobs_found_refused_with_router(self) -> None:
         late = svc("late", "    depends_on:\n      demo: {condition: service_completed_successfully}\n")
         ok = svc("late", "    depends_on:\n      init: {condition: service_completed_successfully}\n")

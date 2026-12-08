@@ -830,3 +830,304 @@ for choice in mysql:db-mysql:nextcloud-mariadb:mysql sqlite:::sqlite3; do
   unset NEXTCLOUD_DATABASE COMPOSE_PROFILES
 done
 db_volumes
+
+# ── Full-text search (setting fulltext_search, contracts §13.18) ──
+section "Full-text search: static"
+SEARCH_SVC=$(awk '/^  nextcloud-search:/{f=1; next} f && /^  [a-z]/{f=0} f' "$COMPOSE")
+if [ "$(yq -r '.services["nextcloud-search"].networks | join(",")' "$COMPOSE")" = search ] \
+    && [ "$(yq -r '.networks.search | to_entries | map(.key + "=" + (.value | tostring)) | join(",")' "$COMPOSE")" = internal=true ] \
+    && ! grep -qE 'traefik\.|ports:|portcullis-proxy' <<<"$SEARCH_SVC"; then
+  pass "nextcloud-search: only on the internal network search; no Traefik label, port or portcullis-proxy"
+else
+  fail "nextcloud-search must be on the internal network search only, with no labels, ports or portcullis-proxy"
+fi
+for want in 'xpack.security.enabled: "true"' 'discovery.type: single-node' 'node.store.allow_mmap: "false"' \
+    'ingest.geoip.downloader.enabled: "false"' 'ES_JAVA_OPTS: -Xms512m -Xmx512m' 'user: "1000:1000"' 'mem_limit: 1g'; do
+  if grep -qF -- "$want" <<<"$SEARCH_SVC"; then pass "nextcloud-search: $want"; else fail "nextcloud-search lacks $want"; fi
+done
+# Elasticsearch's disk watermarks stay on (user ruling 2026-12-07).
+if grep -q 'threshold_enabled' "$COMPOSE"; then fail "the disk watermarks are switched off"; else pass "Elasticsearch's disk watermarks stay on"; fi
+if [[ "$(yq -r '.services["nextcloud-search"].image' "$COMPOSE")" =~ ^elasticsearch:9\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}$ ]] \
+    && [ "$(yq -r '.services["nextcloud-search"].image' "$COMPOSE")" = "$(yq -r '.services["nextcloud-search-init"].image' "$COMPOSE")" ] \
+    && [ "$(yq -r '.services["nextcloud-search-indexer"].image' "$COMPOSE")" = "$(yq -r '.services.nextcloud.image' "$COMPOSE")" ]; then
+  pass "images pinned: Elasticsearch 9 tag@digest (init the same), the indexer on nextcloud's image"
+else
+  fail "image pins of the search services are wrong"
+fi
+# The superuser password reaches only Elasticsearch and its init job.
+if [ "$(yq -r '[.services | to_entries[] | select(.value.environment | tostring | test("NEXTCLOUD_SEARCH_ADMIN_PASSWORD")) | .key] | sort | join(",")' "$COMPOSE")" = nextcloud-search,nextcloud-search-init ]; then
+  pass "NEXTCLOUD_SEARCH_ADMIN_PASSWORD only on nextcloud-search and nextcloud-search-init"
+else
+  fail "the elastic superuser password reaches another service"
+fi
+if [ "$(yq -r '.derived_volumes | join(",")' "$MANIFEST")" = nextcloud-search-data ]; then
+  pass "manifest: the index volume is derived (not backed up)"
+else
+  fail "manifest must list nextcloud-search-data in derived_volumes"
+fi
+for app in fulltextsearch fulltextsearch_elasticsearch files_fulltextsearch; do
+  if grep -Eq "^    install_pinned_app $app [0-9]+\.[0-9]+\.[0-9]+ [0-9a-f]{64}$" "$SETUP"; then
+    pass "setup.sh pins $app (version + sha256)"
+  else
+    fail "setup.sh must pin $app by version and sha256"
+  fi
+done
+for f in "$DIR/search/init.sh" "$DIR/search/indexer.sh" "$SETUP"; do
+  if sh -n "$f"; then pass "$(basename "$f") parses"; else fail "$(basename "$f") has a syntax error"; fi
+done
+if command -v php >/dev/null 2>&1; then
+  if php -l "$DIR/search/fts-config.php" >/dev/null; then pass "fts-config.php parses"; else fail "fts-config.php has a syntax error"; fi
+fi
+# The passwords never go on a command line: curl reads them on stdin.
+if grep -nE 'curl [^|]*(-u |--user )' "$DIR/search/init.sh" "$DIR/search/indexer.sh"; then
+  fail "a search script passes a credential to curl on argv"
+else
+  pass "search scripts pass credentials to curl on stdin only"
+fi
+
+section "Full-text search: on"
+db_volumes
+docker volume rm -f portcullis_nextcloud-search-data >/dev/null
+export NEXTCLOUD_FULLTEXT_SEARCH=on COMPOSE_PROFILES=db-postgres,fts
+compose_up "$APP_ID"
+ES_C=portcullis-nextcloud-search-1
+IX_C=portcullis-nextcloud-search-indexer-1
+if nc_configured && docker logs "$C" 2>&1 | grep -q 'portcullis: full-text search configured'; then
+  pass "setup.sh installed and configured the full-text search apps"
+else
+  fail "setup.sh did not configure full-text search"
+  docker logs "$C" 2>&1 | tail -40 || true
+fi
+for _ in $(seq 1 60); do
+  [ "$(docker inspect -f '{{.State.Health.Status}}' "$ES_C" 2>/dev/null)" = healthy ] && break
+  sleep 5
+done
+if [ "$(docker inspect -f '{{.State.Health.Status}}' "$ES_C" 2>/dev/null)" = healthy ]; then
+  pass "nextcloud-search healthy (HTTP up, security on)"
+else
+  fail "nextcloud-search not healthy"
+  docker logs "$ES_C" 2>&1 | tail -30 || true
+fi
+if RC=$(timeout 300 docker wait portcullis-nextcloud-search-init-1 2>/dev/null) && [ "$RC" = 0 ]; then
+  pass "nextcloud-search-init exited 0 (role and account nextcloud)"
+else
+  fail "nextcloud-search-init: exit ${RC:-none}"
+  docker logs portcullis-nextcloud-search-init-1 2>&1 | tail -20 || true
+fi
+for app in fulltextsearch fulltextsearch_elasticsearch files_fulltextsearch; do
+  got=$(occ config:app:get "$app" enabled 2>/dev/null || true)
+  [ "$got" = yes ] && pass "$app enabled" || fail "$app not enabled ($got)"
+  # Pinned for the image's Nextcloud major.
+  maxv=$(docker exec "$C" sed -n 's:.*<nextcloud min-version="[0-9]*" max-version="\([0-9]*\)".*:\1:p' "/var/www/html/custom_apps/$app/appinfo/info.xml" 2>/dev/null || true)
+  major=$(docker exec "$C" php -r 'require "/var/www/html/version.php"; echo $OC_Version[0];' 2>/dev/null || true)
+  [ -n "$major" ] && [ "$maxv" = "$major" ] && pass "$app supports Nextcloud $major (max-version $maxv)" || fail "$app max-version '$maxv' vs Nextcloud '$major'"
+done
+[ "$(occ config:app:get fulltextsearch search_platform 2>/dev/null || true)" = 'OCA\FullTextSearch_Elasticsearch\Platform\ElasticSearchPlatform' ] \
+  && pass "platform: Elasticsearch" || fail "search_platform not set"
+
+section "Full-text search: wiring and isolation"
+NETS=$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$ES_C" 2>/dev/null | xargs)
+[ "$NETS" = portcullis_search ] && pass "nextcloud-search is on portcullis_search only" || fail "nextcloud-search networks: $NETS"
+[ "$(docker network inspect -f '{{.Internal}}' portcullis_search 2>/dev/null)" = true ] && pass "portcullis_search is internal (no egress)" || fail "portcullis_search is not internal"
+ES_LABELS=$(docker inspect -f '{{json .Config.Labels}}' "$ES_C")
+grep -q 'traefik' <<<"$ES_LABELS" && fail "nextcloud-search has Traefik labels" || pass "nextcloud-search has no Traefik label"
+[ "$(docker inspect -f '{{json .HostConfig.PortBindings}}' "$ES_C")" = '{}' ] && pass "nextcloud-search publishes no port" || fail "nextcloud-search publishes ports"
+CODE=$(docker exec "$C" curl -s -o /dev/null -w '%{http_code}' http://nextcloud-search:9200/ 2>/dev/null || echo 000)
+[ "$CODE" = 401 ] && pass "from nextcloud, Elasticsearch without credentials -> 401" || fail "from nextcloud without credentials: $CODE"
+ES_IMG=$(yq -r '.services["nextcloud-search"].image' "$COMPOSE")
+ES_IP=$(docker inspect -f '{{(index .NetworkSettings.Networks "portcullis_search").IPAddress}}' "$ES_C")
+for net in portcullis-proxy portcullis_default; do
+  for target in nextcloud-search "$ES_IP"; do
+    if docker run --rm --network "$net" --entrypoint curl "$ES_IMG" -s -o /dev/null --connect-timeout 5 -m 8 "http://$target:9200/" >/dev/null 2>&1; then
+      fail "a container on $net reaches Elasticsearch at $target"
+    else
+      pass "a container on $net can't reach Elasticsearch at $target"
+    fi
+  done
+done
+# Connect only, never port 25: the internal network has no route out.
+if docker exec "$ES_C" curl -s -o /dev/null --connect-timeout 5 -m 8 https://1.1.1.1/ >/dev/null 2>&1; then
+  fail "nextcloud-search can open connections to the internet"
+else
+  pass "nextcloud-search has no egress (an outbound connection fails)"
+fi
+
+# es_as USER PASSWORD METHOD PATH: HTTP code, from nextcloud, credential on stdin.
+es_as() {
+  printf 'user = "%s:%s"\n' "$1" "$2" | docker exec -i "$C" curl --config - -s -o /dev/null -w '%{http_code}' -X "$3" "http://nextcloud-search:9200$4" 2>/dev/null || echo 000
+}
+[ "$(es_as nextcloud "$NEXTCLOUD_SEARCH_PASSWORD" GET /)" = 200 ] && pass "the nextcloud account authenticates" || fail "the nextcloud account is refused"
+[ "$(es_as nextcloud "$NEXTCLOUD_SEARCH_PASSWORD" GET /_security/user)" = 403 ] && pass "nextcloud can't list Elasticsearch users (403)" || fail "nextcloud lists users"
+[ "$(es_as nextcloud "$NEXTCLOUD_SEARCH_PASSWORD" PUT /other-index)" = 403 ] && pass "nextcloud can't create other indices (403)" || fail "nextcloud creates other-index"
+[ "$(es_as nextcloud wrong-password GET /)" = 401 ] && pass "a wrong password -> 401" || fail "a wrong password is not refused"
+
+FTS_TMP=$(mktemp -d)
+NC_IP=$(app_container_ip "$APP_ID" nextcloud)
+basic_cfg() { printf 'user = "%s:%s"\n' "$1" "$2"; }
+for u in alice bob carol; do
+  nc_sql 'INSERT INTO oc_user_oidc (user_id, display_name) VALUES (?, ?)' "$u" "${u^}"
+done
+declare -A APW
+for u in alice bob carol; do
+  APW[$u]=$(docker exec -u www-data "$C" php occ --no-interaction user:auth-tokens:add --name="fts-$u" -- "$u" | tail -1)
+done
+# fts_search USER TERM: the unified search answer of the fulltextsearch
+# provider, through Nextcloud's own API with the person's app password.
+fts_search() {
+  basic_cfg "$1" "${APW[$1]}" | curl --config - -s -H 'OCS-APIRequest: true' \
+    "http://${NC_IP}/ocs/v2.php/search/providers/fulltextsearch/search?format=json&term=$2" || true
+}
+fts_names() { jq -r '[.ocs.data.entries[]? | (.title + " " + .subline)] | join("\n")' 2>/dev/null; }
+dav_upload() { # USER NAME FILE
+  basic_cfg "$1" "${APW[$1]}" | curl --config - -s -o /dev/null -w '%{http_code}' -T "$3" "http://${NC_IP}/remote.php/dav/files/$1/$2" || echo 000
+}
+# index_now: what nextcloud-search-indexer and the background job run,
+# now (the job runs every 12 minutes); retried while another run holds
+# the framework's lock.
+index_now() {
+  for _ in 1 2 3 4 5 6; do
+    docker exec "$IX_C" php /var/www/html/occ --no-interaction --no-ansi fulltextsearch:index --no-readline >"$FTS_TMP/index.log" 2>&1 && return 0
+    sleep 10
+  done
+  tail -20 "$FTS_TMP/index.log"
+  return 1
+}
+wait_initial_done() {
+  for _ in $(seq 1 60); do
+    [ -n "$(occ config:app:get portcullis fts_initial_done 2>/dev/null || true)" ] && return 0
+    sleep 5
+  done
+  return 1
+}
+
+section "Full-text search: find by content, permissions, revocation"
+if wait_initial_done; then
+  pass "the indexer finished its initial pass (fts_initial_done $(occ config:app:get portcullis fts_initial_done))"
+else
+  fail "the indexer's initial pass did not finish"
+  docker logs "$IX_C" 2>&1 | tail -30 || true
+fi
+R=$(openssl rand -hex 4)
+WORD="zyxwvut$R"
+TXT="quokka-$R.txt"
+printf 'A note about the trip: %s and nothing else.\n' "$WORD" > "$FTS_TMP/$TXT"
+CODE=$(dav_upload alice "$TXT" "$FTS_TMP/$TXT")
+[[ "$CODE" == 20[14] ]] && pass "alice uploaded $TXT" || fail "upload $TXT: HTTP $CODE"
+CODE=$(dav_upload alice "report-$R.pdf" "tests/apps/fixtures/fts-sample.pdf")
+[[ "$CODE" == 20[14] ]] && pass "alice uploaded report-$R.pdf" || fail "upload the PDF: HTTP $CODE"
+SHARE=$(basic_cfg alice "${APW[alice]}" | curl --config - -s -H 'OCS-APIRequest: true' \
+  --data-urlencode "path=/$TXT" -d shareType=0 -d shareWith=carol -d permissions=1 \
+  "http://${NC_IP}/ocs/v2.php/apps/files_sharing/api/v1/shares?format=json" | jq -r '.ocs.data.id // empty')
+[ -n "$SHARE" ] && pass "alice shared $TXT with carol (share $SHARE)" || fail "sharing $TXT with carol failed"
+if index_now; then pass "occ fulltextsearch:index ran"; else fail "occ fulltextsearch:index failed"; fi
+
+A=$(fts_search alice "$WORD" | fts_names)
+grep -q "$TXT" <<<"$A" && pass "alice finds $TXT by its content" || fail "alice doesn't find $TXT by '$WORD': $A"
+A=$(fts_search alice wombatpdfneedle | fts_names)
+grep -q "report-$R.pdf" <<<"$A" && pass "alice finds the PDF by its content (attachment pipeline)" || fail "alice doesn't find the PDF: $A"
+A=$(fts_search carol "$WORD" | fts_names)
+grep -q "$TXT" <<<"$A" && pass "carol finds the file shared with her by its content" || fail "carol doesn't find the shared $TXT: $A"
+A=$(fts_search carol wombatpdfneedle)
+[ "$(jq '.ocs.data.entries | length' <<<"$A" 2>/dev/null)" = 0 ] && pass "carol doesn't find alice's unshared PDF (no entry)" || fail "carol sees the PDF: $A"
+for term in "$WORD" wombatpdfneedle; do
+  A=$(fts_search bob "$term")
+  if [ "$(jq -r '.ocs.meta.statuscode' <<<"$A" 2>/dev/null)" = 200 ] && [ "$(jq '.ocs.data.entries | length' <<<"$A")" = 0 ] \
+      && ! grep -q "$TXT\|report-$R\|$WORD" <<<"$A"; then
+    pass "bob (no access) finds nothing for '$term': no entry, title or snippet"
+  else
+    fail "bob's search for '$term': $A"
+  fi
+done
+OCC_S=$(docker exec "$IX_C" php /var/www/html/occ --no-interaction fulltextsearch:search alice "$WORD" 2>&1 || true)
+grep -q "$TXT" <<<"$OCC_S" && pass "occ fulltextsearch:search alice finds it" || fail "occ fulltextsearch:search alice: $(head -c 300 <<<"$OCC_S")"
+OCC_S=$(docker exec "$IX_C" php /var/www/html/occ --no-interaction fulltextsearch:search bob "$WORD" 2>&1 || true)
+grep -q "$TXT" <<<"$OCC_S" && fail "occ fulltextsearch:search bob finds alice's file" || pass "occ fulltextsearch:search bob finds nothing"
+
+CODE=$(basic_cfg alice "${APW[alice]}" | curl --config - -s -o /dev/null -w '%{http_code}' -X DELETE -H 'OCS-APIRequest: true' \
+  "http://${NC_IP}/ocs/v2.php/apps/files_sharing/api/v1/shares/$SHARE?format=json" || echo 000)
+[ "$CODE" = 200 ] && pass "alice removed the share" || fail "unshare: HTTP $CODE"
+A=$(fts_search carol "$WORD")
+if [ "$(jq '.ocs.data.entries | length' <<<"$A" 2>/dev/null)" = 0 ]; then
+  pass "after the unshare carol no longer finds it (before any reindex)"
+else
+  fail "carol still finds the unshared file: $A"
+fi
+
+section "Full-text search: secrets"
+for s in NEXTCLOUD_SEARCH_PASSWORD NEXTCLOUD_SEARCH_ADMIN_PASSWORD; do
+  leak=
+  for c in $(docker ps -aq --filter label=com.docker.compose.project=portcullis); do
+    docker logs "$c" 2>&1 | grep -qFf <(printf '%s\n' "${!s}") && leak="$leak $(docker inspect -f '{{.Name}}' "$c")"
+  done
+  [ -z "$leak" ] && pass "$s appears in no container log" || fail "$s is in the logs of$leak"
+  # Command lines of every process in nextcloud and the indexer.
+  for c in "$C" "$IX_C"; do
+    if docker exec "$c" sh -c 'cat /proc/[0-9]*/cmdline 2>/dev/null | tr "\0" " "' | grep -qFf <(printf '%s\n' "${!s}"); then
+      fail "$s is on a command line in $c"
+    else
+      pass "$s on no command line in $c"
+    fi
+  done
+done
+if occ config:list fulltextsearch_elasticsearch 2>/dev/null | grep -qFf <(printf '%s\n' "$NEXTCLOUD_SEARCH_PASSWORD"); then
+  fail "occ config:list shows the Elasticsearch password"
+else
+  pass "the Elasticsearch address is stored sensitive (masked in occ config:list)"
+fi
+
+section "Full-text search: off and on again"
+compose_down "$APP_ID"
+export NEXTCLOUD_FULLTEXT_SEARCH=off COMPOSE_PROFILES=db-postgres
+compose_up "$APP_ID"
+if nc_configured; then pass "off: Nextcloud starts"; else fail "off: setup.sh did not finish"; fi
+[ "$(occ config:app:get fulltextsearch enabled 2>/dev/null || true)" = no ] && pass "off: the apps are disabled" || fail "off: fulltextsearch still enabled"
+[ "$(occ config:app:get portcullis fts_rebuild 2>/dev/null || true)" = 1 ] && pass "off: a rebuild is due at the next On" || fail "off: fts_rebuild not set"
+if [ -z "$(docker ps -q --filter label=com.docker.compose.project=portcullis --filter label=com.docker.compose.service=nextcloud-search)" ]; then
+  pass "off: no Elasticsearch container runs"
+else
+  fail "off: nextcloud-search still runs"
+fi
+A=$(basic_cfg alice "${APW[alice]}" | curl --config - -s -H 'OCS-APIRequest: true' "http://${NC_IP}/ocs/v2.php/search/providers?format=json" || true)
+jq -e '[.ocs.data[]?.id] | index("fulltextsearch") == null' <<<"$A" >/dev/null 2>&1 && pass "off: unified search has no fulltextsearch provider" \
+  || fail "off: the fulltextsearch provider is still listed"
+NC_IP=$(app_container_ip "$APP_ID" nextcloud)
+LATE="late-$R.txt"
+printf 'Written while search was off: kangaroo%s\n' "$R" > "$FTS_TMP/$LATE"
+CODE=$(dav_upload alice "$LATE" "$FTS_TMP/$LATE")
+[[ "$CODE" == 20[14] ]] && pass "off: alice uploaded $LATE" || fail "off: upload $LATE: HTTP $CODE"
+compose_down "$APP_ID"
+export NEXTCLOUD_FULLTEXT_SEARCH=on COMPOSE_PROFILES=db-postgres,fts
+compose_up "$APP_ID"
+nc_configured || fail "on again: setup.sh did not finish"
+NC_IP=$(app_container_ip "$APP_ID" nextcloud)
+if wait_initial_done && docker logs "$IX_C" 2>&1 | grep -q 'rebuilding the search index (search was off)'; then
+  pass "on again: the indexer rebuilt the index"
+else
+  fail "on again: no rebuild"
+  docker logs "$IX_C" 2>&1 | tail -20 || true
+fi
+A=$(fts_search alice "kangaroo$R" | fts_names)
+grep -q "$LATE" <<<"$A" && pass "on again: the file uploaded while off is found" || fail "on again: $LATE not found: $A"
+
+section "Full-text search: a lost index is rebuilt (also what a restore does)"
+compose_down "$APP_ID"
+docker volume rm portcullis_nextcloud-search-data >/dev/null
+compose_up "$APP_ID"
+nc_configured || fail "lost index: setup.sh did not finish"
+NC_IP=$(app_container_ip "$APP_ID" nextcloud)
+if wait_initial_done && docker logs "$IX_C" 2>&1 | grep -q 'rebuilding the search index (the index is missing)'; then
+  pass "lost index: the indexer rebuilt it"
+else
+  fail "lost index: no rebuild"
+  docker logs "$IX_C" 2>&1 | tail -20 || true
+fi
+A=$(fts_search alice "$WORD" | fts_names)
+grep -q "$TXT" <<<"$A" && pass "lost index: $TXT is found again" || fail "lost index: $TXT not found: $A"
+A=$(fts_search bob "$WORD")
+[ "$(jq '.ocs.data.entries | length' <<<"$A" 2>/dev/null)" = 0 ] && pass "lost index: bob still finds nothing" || fail "lost index: bob's search: $A"
+
+compose_down "$APP_ID"
+unset NEXTCLOUD_FULLTEXT_SEARCH COMPOSE_PROFILES
+rm -rf "$FTS_TMP"
+db_volumes
+docker volume rm -f portcullis_nextcloud-search-data >/dev/null

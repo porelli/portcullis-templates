@@ -10,6 +10,7 @@
 #     their upgrade plans ship;
 #   - GitLab and Nextcloud majors must follow the upstream upgrade path, so
 #     only minor/patch updates are proposed;
+#   - Elasticsearch (Nextcloud's full-text search) majors move by hand;
 #   - one PR per week for every template's minor / patch updates (multi-image
 #     apps move in lockstep in it); majors arrive one by one;
 #   - AI companions are images of their template's compose.yml, tracked
@@ -143,6 +144,12 @@ updates:
       - dependency-name: "gitlab/gitlab-ce"
         update-types: ["version-update:semver-major"]
       - dependency-name: "nextcloud"
+        update-types: ["version-update:semver-major"]
+      # Nextcloud's full-text search (nextcloud-search, -init): majors by
+      # hand, after checking fulltextsearch_elasticsearch supports them; the
+      # index is rebuilt, never migrated (the database-upgrades flow will
+      # take this over). Minors and patches auto-merge once Test Apps passes.
+      - dependency-name: "elasticsearch"
         update-types: ["version-update:semver-major"]
       - dependency-name: "*cbcoutinho/nextcloud-mcp-server"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]

@@ -89,30 +89,74 @@ if grep -q 'BEGIN CERTIFICATE' /portcullis/ca-bundle.crt 2>/dev/null; then
   rm -f /tmp/portcullis-ca.crt
 fi
 
-# ── user_oidc, pinned (https://github.com/nextcloud/user_oidc) ──
-# Upgrade: bump both values together (release asset of
-# https://github.com/nextcloud-releases/user_oidc/releases; check the
-# <nextcloud min-version/max-version> of appinfo/info.xml against the image).
+# ── Apps pinned by version + sha256 (release assets of nextcloud-releases) ──
+# install_pinned_app APP VERSION SHA256: installs or replaces
+# custom_apps/APP from https://github.com/nextcloud-releases/APP's release
+# vVERSION, refusing a download whose sha256 differs. Upgrade an app by
+# bumping both values together; check the <nextcloud min-version/max-version>
+# of its appinfo/info.xml against the image's major (tests/apps/nextcloud.sh
+# checks the pins).
+install_pinned_app() {
+  _dir=/var/www/html/custom_apps/$1
+  _current=$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' "$_dir/appinfo/info.xml" 2>/dev/null | head -n 1 || true)
+  [ "$_current" != "$2" ] || return 0
+  echo "portcullis: installing $1 $2 (found '${_current:-none}')"
+  _tmp=$(mktemp -d)
+  php -r 'exit(copy($argv[1], $argv[2]) ? 0 : 1);' \
+    "https://github.com/nextcloud-releases/$1/releases/download/v$2/$1-v$2.tar.gz" "$_tmp/app.tar.gz"
+  echo "$3  $_tmp/app.tar.gz" | sha256sum -c - >/dev/null
+  mkdir "$_tmp/app"
+  tar -xzf "$_tmp/app.tar.gz" -C "$_tmp/app" --strip-components=1
+  rm -rf "$_dir"
+  mv "$_tmp/app" "$_dir"
+  rm -rf "$_tmp"
+}
+
+# user_oidc (https://github.com/nextcloud/user_oidc).
 UO_VERSION=8.11.0
 UO_SHA256=887920504c2f0e0d055abd66225ee7b66d756f50fe5a3739779d6b2ce108633f
-UO_URL="https://github.com/nextcloud-releases/user_oidc/releases/download/v$UO_VERSION/user_oidc-v$UO_VERSION.tar.gz"
-UO_DIR=/var/www/html/custom_apps/user_oidc
-current=$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' "$UO_DIR/appinfo/info.xml" 2>/dev/null | head -n 1 || true)
-if [ "$current" != "$UO_VERSION" ]; then
-  echo "portcullis: installing user_oidc $UO_VERSION (found '${current:-none}')"
-  tmp=$(mktemp -d)
-  php -r 'exit(copy($argv[1], $argv[2]) ? 0 : 1);' "$UO_URL" "$tmp/user_oidc.tar.gz"
-  echo "$UO_SHA256  $tmp/user_oidc.tar.gz" | sha256sum -c - >/dev/null
-  mkdir "$tmp/app"
-  tar -xzf "$tmp/user_oidc.tar.gz" -C "$tmp/app" --strip-components=1
-  rm -rf "$UO_DIR"
-  mv "$tmp/app" "$UO_DIR"
-  rm -rf "$tmp"
-fi
+install_pinned_app user_oidc "$UO_VERSION" "$UO_SHA256"
+
+# ── Full-text search (setup choice fulltext_search, profile fts) ──
+# On: Nextcloud's own full-text search apps (framework, Elasticsearch
+# platform, Files content provider), pinned for Nextcloud 34: every
+# Nextcloud major bump bumps all three in the same change. Their indexing
+# is Nextcloud's: the framework's background job (cron.php) for new and
+# changed files, nextcloud-search-indexer for the initial and rebuild
+# passes. Off: the apps are disabled (unified search falls back to name
+# search); if they were on, the index missed every change since, so the
+# next On rebuilds it (portcullis/fts_rebuild, read by the indexer).
+FTS_APPS="fulltextsearch fulltextsearch_elasticsearch files_fulltextsearch"
+case "${NEXTCLOUD_FULLTEXT_SEARCH:-off}" in
+  on)
+    install_pinned_app fulltextsearch 34.0.3 3a4be36078a4c0aee578b87a0155cbbc2a5931b6ead5c302da8c774f285c2aec
+    install_pinned_app fulltextsearch_elasticsearch 34.0.3 c59a62989b3d0e91d66dfcf581137144a10ebb940a7e53c2efa57cc391fc7d74
+    install_pinned_app files_fulltextsearch 34.0.2 d5773bce67b0cabb5324979c73ad8582f70ed88be248d1f4f0901114f86491de
+    ;;
+  off) ;;
+  *) echo "portcullis: unknown NEXTCLOUD_FULLTEXT_SEARCH '$NEXTCLOUD_FULLTEXT_SEARCH' (on or off)" >&2; exit 1 ;;
+esac
 if occ status --output=json | grep -q '"needsDbUpgrade":true'; then
   occ upgrade
 fi
 occ app:enable user_oidc >/dev/null
+if [ "${NEXTCLOUD_FULLTEXT_SEARCH:-off}" = on ]; then
+  # shellcheck disable=SC2086 # three app ids
+  occ app:enable $FTS_APPS >/dev/null
+  php /portcullis/fts-config.php
+else
+  was_on=
+  for app in $FTS_APPS; do
+    if [ "$(occ config:app:get "$app" enabled 2>/dev/null || true)" = yes ]; then
+      occ app:disable "$app" >/dev/null
+      was_on=1
+    fi
+  done
+  if [ -n "$was_on" ]; then
+    occ config:app:set portcullis fts_rebuild --value=1 >/dev/null
+    echo "portcullis: full-text search off (its apps disabled; the index is rebuilt when it is turned on again)"
+  fi
+fi
 
 # Accounts are created on first SSO login (auto_provision) and keyed on the
 # LLDAP username: unique-uid=0 + mapping-uid=preferred_username, so the

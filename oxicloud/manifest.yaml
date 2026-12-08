@@ -11,6 +11,8 @@ long_description: |
   OxiCloud is a lightweight file storage and sync server written in Rust. It stores and shares files in the browser and serves them over WebDAV, with calendars over CalDAV and contacts over CardDAV.
 
   Portcullis signs people in through OpenID Connect, its only login, limited to the access group.
+
+  Search finds files by their contents as well as their names (built in, always on): plain text, code, PDF and Office documents, and only files the person can open.
 instances: multi
 
 auth:
@@ -43,6 +45,12 @@ auth:
     **Public share links** (`/api/s/{token}`, the share page and its assets) are answered by OxiCloud without Portcullis sign-in by design: the host router has no forward-auth (native OIDC). On a host whose policy requires a client certificate they are refused at the TLS layer like everything else; this template declares no `auth.public_access`, so no exception can be opened for them there.
 
     **Clients:** WebDAV, CalDAV and CardDAV clients use app passwords (created by the signed-in user under Settings); the Nextcloud-compatible API for Nextcloud desktop/mobile apps is off (it would add another login flow).
+
+    **Content search** (built in, always on; no setting): OxiCloud's own full-text index (Tantivy, embedded) covers file names and the contents of plain text, code, PDF, Office (docx / xlsx / pptx) and OpenDocument files; no extra service and about 64 MiB of memory.
+
+    - **Permissions:** results are filtered to the drives the person can read (group grants included) and every content hit is checked again against OxiCloud's authorization, so nobody sees a hit, a title or a snippet of a file they can't open.
+    - **Limits:** files over 32 MiB are found by name only, and at most 1 MiB of text is indexed per file. New and changed files are indexed within seconds.
+    - **Where:** the index lives in the storage volume (`.search-index`), so it is backed up with the files; it is derived from the database, and OxiCloud rebuilds it by itself when it is missing or its format changed (e.g. after an upgrade).
 
     **Upgrades:** read the OxiCloud release notes; don't bump the PostgreSQL major.
 

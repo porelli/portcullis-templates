@@ -787,8 +787,11 @@ vpn:
 
 - **Networks.** Services with `traefik.enable: "true"` use
   `networks: [default, portcullis-proxy]`; databases, caches and sidecars stay
-  on `default` only. Declare `portcullis-proxy` as `external: true`. No other
-  networks. Services address each other only over `default`: a service name
+  on `default` only. Declare `portcullis-proxy` as `external: true`. The only
+  other networks are internal project networks, declared exactly
+  `{internal: true}`, for a back end only some of the template's services may
+  reach (no egress; e.g. Nextcloud's `search` network for Elasticsearch).
+  Services address each other only over `default`: a service name
   is also an alias on `portcullis-proxy`, shared by every instance, so give a
   proxy-attached service a `default`-only alias when another proxy-attached
   service calls it (see `headscale/`).
@@ -953,6 +956,10 @@ Upgrade constraints:
   migration.
 - Apps with several images (NetBird management + signal, Immich server + ML,
   Guacamole + guacd) move in lockstep; Dependabot groups them.
+- Services that run the same image on the same data (`nextcloud`,
+  `nextcloud-cron` and `nextcloud-search-indexer`) pin the same tag@digest:
+  list them in `LOCKSTEP_SERVICES` in `tests/validate.py`, which refuses a
+  pin that moved for only one of them.
 - Apps with upstream upgrade paths (GitLab, Nextcloud, Guacamole,
   Headscale/Headplane, NetBird, Immich) say so in `auth.notes`; bump them one
   supported step at a time.

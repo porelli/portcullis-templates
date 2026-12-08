@@ -64,6 +64,11 @@ services:
       PORTCULLIS_ACCESS_GROUP: ${PORTCULLIS_ACCESS_GROUP:-users_nextcloud}
       PORTCULLIS_ADMIN_GROUP: ${PORTCULLIS_ADMIN_GROUP:-admin_nextcloud}
       NEXTCLOUD_OIDC_SECRET: ${NEXTCLOUD_OIDC_SECRET:?NEXTCLOUD_OIDC_SECRET must be set}
+      # Full-text search (setup choice fulltext_search): on | off; setup.sh
+      # installs and configures the apps (search/fts-config.php reads the
+      # password from here, never an occ argv).
+      NEXTCLOUD_FULLTEXT_SEARCH: ${NEXTCLOUD_FULLTEXT_SEARCH:-off}
+      NEXTCLOUD_SEARCH_PASSWORD: ${NEXTCLOUD_SEARCH_PASSWORD:?NEXTCLOUD_SEARCH_PASSWORD must be set}
     volumes:
       - nextcloud-data:/var/www/html
       - ./templates/nextcloud/setup.sh:/portcullis/setup.sh:ro
@@ -72,6 +77,7 @@ services:
       - ./certs/ca-bundle.crt:/portcullis/ca-bundle.crt:ro
       # AI support: the mcp-mint / mcp-revoke hooks (manifest hooks).
       - ./templates/nextcloud/portcullis/mcp-token.php:/portcullis/mcp-token.php:ro
+      - ./templates/nextcloud/search/fts-config.php:/portcullis/fts-config.php:ro
     networks:
       # nextcloud-mcp calls Nextcloud under a default-only name: the
       # service name is also an alias on portcullis-proxy, shared by every
@@ -80,6 +86,9 @@ services:
       default:
         aliases: [nextcloud-internal]
       portcullis-proxy: {}
+      # Full-text search: searches go to nextcloud-search here (an empty
+      # network while the choice is off).
+      search: {}
     labels:
       traefik.enable: "true"
       # Native OIDC (user_oidc): the host is not behind forward-auth, so sync
@@ -145,8 +154,117 @@ services:
     volumes:
       - nextcloud-data:/var/www/html
       - ./templates/nextcloud/cron.sh:/portcullis/cron.sh:ro
+    # search: the fulltextsearch background job indexes new and changed
+    # files into nextcloud-search (full-text search on).
+    networks: [default, search]
     depends_on:
       - nextcloud
+    restart: unless-stopped
+
+  # ── Full-text search (setup choice fulltext_search: profile fts) ──
+  # Elasticsearch 9.5 (the Docker Official Image, Elastic License 2.0:
+  # source-available, free to self-host; not OSI open source, and it may
+  # not be offered to others as a managed service). Nextcloud's
+  # fulltextsearch_elasticsearch app supports only Elasticsearch 8 / 9.
+  # Only on the internal network "search" (no Traefik router, no host
+  # port, no portcullis-proxy, no egress): only nextcloud, nextcloud-cron,
+  # the init job and the indexer of this instance reach it. Security on,
+  # with generated credentials: elastic (the superuser, only here and in
+  # the init job) and nextcloud (least privilege, made by the init job).
+  # Plain HTTP on the internal network, as the instance's database.
+  # Single node: no bootstrap checks, no mmap (so no vm.max_map_count on
+  # the host, rootless Podman and Kubernetes alike), a fixed 512 MiB heap.
+  # Disk watermarks stay on: near a full disk the index goes read-only.
+  # The index volume is derived (manifest derived_volumes): not in
+  # backups, rebuilt by nextcloud-search-indexer after a restore.
+  # read_only stays off: Elasticsearch writes its keystore into config/ at
+  # start. Majors move by hand (Dependabot ignores them; the index is
+  # rebuilt, never migrated).
+  nextcloud-search:
+    image: elasticsearch:9.5.7@sha256:5de5288b464c7bc4445637979d505255fc673fa45ad938ba846badc866c4464d
+    profiles: [fts]
+    user: "1000:1000"
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    mem_limit: 1g
+    pids_limit: 512
+    environment:
+      discovery.type: single-node
+      node.store.allow_mmap: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+      xpack.security.enabled: "true"
+      xpack.security.http.ssl.enabled: "false"
+      xpack.security.transport.ssl.enabled: "false"
+      xpack.security.enrollment.enabled: "false"
+      xpack.ml.enabled: "false"
+      xpack.watcher.enabled: "false"
+      # No GeoIP database downloads (they would dial Elastic).
+      ingest.geoip.downloader.enabled: "false"
+      # Bootstraps the elastic superuser at the first start.
+      ELASTIC_PASSWORD: ${NEXTCLOUD_SEARCH_ADMIN_PASSWORD:?NEXTCLOUD_SEARCH_ADMIN_PASSWORD must be set}
+    volumes:
+      - nextcloud-search-data:/usr/share/elasticsearch/data
+    # 401 = HTTP up with security on (no credential on argv); a 200 would
+    # mean security is off, which fails the check.
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:9200/ | grep -qx 401"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 120s
+    networks: [search]
+    restart: unless-stopped
+
+  # A job at every start: Nextcloud's least-privilege account in
+  # Elasticsearch (search/init.sh). The same image as nextcloud-search.
+  nextcloud-search-init:
+    image: elasticsearch:9.5.7@sha256:5de5288b464c7bc4445637979d505255fc673fa45ad938ba846badc866c4464d
+    profiles: [fts]
+    user: "1000:1000"
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    mem_limit: 128m
+    pids_limit: 32
+    entrypoint: ["/bin/sh", "/portcullis/init.sh"]
+    environment:
+      ELASTIC_PASSWORD: ${NEXTCLOUD_SEARCH_ADMIN_PASSWORD:?NEXTCLOUD_SEARCH_ADMIN_PASSWORD must be set}
+      NEXTCLOUD_SEARCH_PASSWORD: ${NEXTCLOUD_SEARCH_PASSWORD:?NEXTCLOUD_SEARCH_PASSWORD must be set}
+    volumes:
+      - ./templates/nextcloud/search/init.sh:/portcullis/init.sh:ro
+    depends_on:
+      nextcloud-search:
+        condition: service_healthy
+    networks: [search]
+    restart: "no"
+
+  # The initial and rebuild indexing passes: Nextcloud's own occ
+  # fulltextsearch:index / :reset (search/indexer.sh decides when). The
+  # same image as nextcloud (they share the data volume and the schema);
+  # www-data by its numeric id. A long-running service, so a first pass
+  # of hours never holds the instance's start.
+  nextcloud-search-indexer:
+    image: nextcloud:34.0.6-apache@sha256:143c5910670b7364debbbbe99a82924d96dfe0a5fcc00c2c8639b366ffc4916c
+    profiles: [fts]
+    user: "33:33"
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    mem_limit: 1g
+    pids_limit: 128
+    entrypoint: ["/bin/sh", "/portcullis/indexer.sh"]
+    environment:
+      # Big PDFs go through PHP as base64.
+      PHP_MEMORY_LIMIT: 1G
+      NEXTCLOUD_SEARCH_PASSWORD: ${NEXTCLOUD_SEARCH_PASSWORD:?NEXTCLOUD_SEARCH_PASSWORD must be set}
+    volumes:
+      - nextcloud-data:/var/www/html
+      - ./templates/nextcloud/search/indexer.sh:/portcullis/indexer.sh:ro
+    # default: Nextcloud's database; search: Elasticsearch.
+    networks: [default, search]
+    depends_on:
+      nextcloud:
+        condition: service_started
+      nextcloud-search-init:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   # The database servers of the setup choice "database" (manifest): each
@@ -205,7 +323,13 @@ volumes:
   nextcloud-data: {}
   nextcloud-mariadb-data: {}
   nextcloud-postgres-data: {}
+  nextcloud-search-data: {}
 
 networks:
   portcullis-proxy:
     external: true
+  # Full-text search: internal (no egress), project-scoped; members
+  # nextcloud-search, its init job, the indexer, nextcloud and
+  # nextcloud-cron.
+  search:
+    internal: true

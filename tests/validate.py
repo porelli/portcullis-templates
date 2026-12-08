@@ -1320,9 +1320,11 @@ def check_compose(t: Template, r: Report) -> None:
             if not (isinstance(spec, dict) and spec.get("external") is True):
                 r.error(t.c_where, f"networks.{PROXY_NET} must be declared 'external: true'",
                         "core creates portcullis-proxy (fixed subnet, Traefik's static IP); templates only attach to it")
+        elif name != "default" and isinstance(spec, dict) and spec == {"internal": True}:
+            pass  # an internal project network (§3 "Networks"): no egress, this instance's services only
         elif name != "default":
-            r.error(t.c_where, f"networks.{name}: templates may only use 'default' and '{PROXY_NET}' (and an "
-                    "identity_headers AI companion's trust network)")
+            r.error(t.c_where, f"networks.{name}: templates may only use 'default' and '{PROXY_NET}', internal project networks "
+                    "declared exactly {internal: true} (and an identity_headers AI companion's trust network)")
         elif isinstance(spec, dict) and (spec.get("name") is not None or spec.get("external") not in (None, False)):
             r.error(t.c_where, "networks.default must stay the project's own network (no name:, no external:)",
                     "a named or external default network is shared with other projects (portcullis-proxy, "
@@ -1495,6 +1497,8 @@ def check_compose(t: Template, r: Report) -> None:
     check_relative_binds(t, services, r)
     check_setup(t, services, routers, r)
     check_databases(t, services, r)
+    check_derived_volumes(t, r)
+    check_lockstep_images(services, t, r)
 
 
 # A worker's agent (Hub agentapi scope.go) refuses a tmpfs without a size,
@@ -9125,6 +9129,62 @@ def check_setup(t: Template, services: Dict[str, Any], routers: Dict[str, Dict[s
         if not any(p in started for p in profiled[name]):
             r.error(t.c_where, f"service {name}: no setup option's profiles start it (its profiles {', '.join(profiled[name])})",
                     "give a setup enum option a profiles mapping that starts it, or drop profiles: (the Hub never starts it)")
+
+
+# ── Derived volumes (contract §3 derived_volumes, §11.5) ───────────
+#
+# Mirrors the Hub's internal/templates/derived.go (validateDerivedVolumes)
+# with its messages: volumes the app rebuilds by itself, which backups skip.
+
+DERIVED_HINT = f"see {DOCS_URL}/manifest-reference/#derived_volumes"
+
+
+def check_derived_volumes(t: Template, r: Report) -> None:
+    m = t.manifest or {}
+    if "derived_volumes" not in m or "derived_volumes" in t.schema_errors:
+        return
+    declared = (t.compose or {}).get("volumes") or {}
+    seen: Set[str] = set()
+    for v in as_list(m.get("derived_volumes")):
+        v = scalar_text(v)
+        if not isinstance(declared, dict) or v not in declared:
+            r.error(t.m_where, f"derived_volumes: {v} is not a volume of compose.yml", DERIVED_HINT)
+        elif v in seen:
+            r.error(t.m_where, f"derived_volumes: {v} is listed twice", DERIVED_HINT)
+        seen.add(v)
+
+
+# ── Lockstep images ────────────────────────────────────────────────
+#
+# Services that read the same data with the same code must upgrade
+# together, so they pin the same image (tag@digest): Dependabot bumps
+# every occurrence of an image in a file at once, and a hand edit that
+# moves only one is refused here. Per template, groups of services.
+
+LOCKSTEP_SERVICES: Dict[str, List[Tuple[str, ...]]] = {
+    # The app, its background jobs and the full-text indexer share the
+    # data volume and the database schema (an occ upgrade by one is the
+    # others' schema).
+    "nextcloud": [("nextcloud", "nextcloud-cron", "nextcloud-search-indexer"),
+                  # The init job talks to the search server's own API version.
+                  ("nextcloud-search", "nextcloud-search-init")],
+}
+
+
+def check_lockstep_images(services: Dict[str, Any], t: Template, r: Report) -> None:
+    for group in LOCKSTEP_SERVICES.get(t.id, []):
+        missing = [n for n in group if not isinstance(services.get(n), dict)]
+        if missing:
+            r.error(t.c_where, f"lockstep services {', '.join(missing)} are not in compose.yml",
+                    "update LOCKSTEP_SERVICES in tests/validate.py with the template's services")
+            continue
+        first = group[0]
+        want = services[first].get("image")
+        for n in group[1:]:
+            if services[n].get("image") != want:
+                r.error(t.c_where, f"services {first} and {n} must use the same image (they upgrade together): "
+                        f"{want} vs {services[n].get('image')}",
+                        "pin the same tag@digest on each (tests/validate.py LOCKSTEP_SERVICES)")
 
 
 # ── Runtime compatibility: rootless Podman ─────────────────────────
