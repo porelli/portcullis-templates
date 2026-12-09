@@ -141,6 +141,28 @@
     "9.7",
     true
    ]
+  ],
+  "mongo": [
+   [
+    "5.0",
+    true
+   ],
+   [
+    "6.0",
+    true
+   ],
+   [
+    "7.0",
+    true
+   ],
+   [
+    "8.0",
+    true
+   ],
+   [
+    "9.0",
+    true
+   ]
   ]
  },
  "hops": [
@@ -287,6 +309,72 @@
    "from": "9.7",
    "to": "8.4",
    "allowed": false
+  },
+  {
+   "engine": "mongo",
+   "from": "6.0",
+   "to": "7.0",
+   "allowed": true
+  },
+  {
+   "engine": "mongo",
+   "from": "7.0",
+   "to": "8.0",
+   "allowed": true
+  },
+  {
+   "engine": "mongo",
+   "from": "8.0",
+   "to": "9.0",
+   "allowed": true
+  },
+  {
+   "engine": "mongo",
+   "from": "6.0",
+   "to": "8.0",
+   "allowed": false
+  },
+  {
+   "engine": "mongo",
+   "from": "7.0",
+   "to": "9.0",
+   "allowed": false
+  },
+  {
+   "engine": "mongo",
+   "from": "8.0",
+   "to": "8.3",
+   "allowed": false
+  },
+  {
+   "engine": "mongo",
+   "from": "9.0",
+   "to": "8.0",
+   "allowed": false
+  },
+  {
+   "engine": "elasticsearch",
+   "from": "8",
+   "to": "9",
+   "allowed": true
+  },
+  {
+   "engine": "elasticsearch",
+   "from": "7",
+   "to": "9",
+   "allowed": true
+  },
+  {
+   "engine": "elasticsearch",
+   "from": "9",
+   "to": "9",
+   "allowed": false
+  },
+  {
+   "engine": "elasticsearch",
+   "from": "9",
+   "to": "8",
+   "allowed": false
   }
  ],
  "cases": [
@@ -408,7 +496,7 @@
      }
     ]
    },
-   "error": "databases[0] (db): engine \"cockroach\" is not supported (postgres, mariadb, mysql)"
+   "error": "databases[0] (db): engine \"cockroach\" is not supported (postgres, mariadb, mysql, mongo, elasticsearch)"
   },
   {
    "name": "method dump not yet",
@@ -1445,6 +1533,296 @@
     ]
    },
    "error": "databases[0] (db): PostgreSQL majors are numbers, not 18.0"
+  },
+  {
+   "name": "mongo 7.0 ok",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mongo:7.0.48@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - db-data:/data/db\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "mongo",
+      "major": "7.0",
+      "volume": "db-data",
+      "data_path": "/data/db"
+     }
+    ]
+   },
+   "error": ""
+  },
+  {
+   "name": "mongo 8.0 upgrades from 7.0 ok",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mongo:8.0.38@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n    volumes:\n      - db-data:/data/db\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "mongo",
+      "major": "8.0",
+      "volume": "db-data",
+      "data_path": "/data/db",
+      "runs_with": [
+       "7.0",
+       "8.0"
+      ],
+      "upgrade_from": [
+       "7.0"
+      ]
+     }
+    ]
+   },
+   "error": ""
+  },
+  {
+   "name": "mongo stepwise through a declared major ok",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mongo:8.0.38@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n    volumes:\n      - db-data:/data/db\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "mongo",
+      "major": "8.0",
+      "volume": "db-data",
+      "data_path": "/data/db",
+      "upgrade_from": [
+       "6.0",
+       "7.0"
+      ]
+     }
+    ]
+   },
+   "error": ""
+  },
+  {
+   "name": "mongo skips a major",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mongo:8.0.38@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n    volumes:\n      - db-data:/data/db\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "mongo",
+      "major": "8.0",
+      "volume": "db-data",
+      "data_path": "/data/db",
+      "upgrade_from": [
+       "6.0"
+      ]
+     }
+    ]
+   },
+   "error": "databases[0] (db): there is no upgrade path from MongoDB 6.0 to 8.0 (MongoDB upgrades one major at a time)"
+  },
+  {
+   "name": "mongo data path",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mongo:7.0.48@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - db-data:/data/mongo\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "mongo",
+      "major": "7.0",
+      "volume": "db-data",
+      "data_path": "/data/mongo"
+     }
+    ]
+   },
+   "error": "databases[0] (db): MongoDB 7.0's data_path must be /data/db (the official image's layout)"
+  },
+  {
+   "name": "mongo method",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mongo:7.0.48@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - db-data:/data/db\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "mongo",
+      "major": "7.0",
+      "volume": "db-data",
+      "data_path": "/data/db",
+      "method": "server_upgrade"
+     }
+    ]
+   },
+   "error": "databases[0] (db): method \"server_upgrade\" is not supported (fcv_stepwise)"
+  },
+  {
+   "name": "mongo rapid release unknown",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mongo:8.3.17@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - db-data:/data/db\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "mongo",
+      "major": "8.3",
+      "volume": "db-data",
+      "data_path": "/data/db"
+     }
+    ]
+   },
+   "error": "databases[0] (db): MongoDB 8.3 is not a release series the Hub knows"
+  },
+  {
+   "name": "mongo unlisted server",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: mongo:7.0.48@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - db-data:/data/db\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": []
+   },
+   "error": "service \"db\" runs MongoDB with a data volume: declare it in databases"
+  },
+  {
+   "name": "elasticsearch rebuild ok",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  search:\n    image: elasticsearch:9.5.7@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - search-data:/usr/share/elasticsearch/data\nvolumes:\n  search-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "search",
+      "engine": "elasticsearch",
+      "major": 9,
+      "volume": "search-data",
+      "data_path": "/usr/share/elasticsearch/data",
+      "method": "rebuild",
+      "upgrade_from": [
+       8
+      ]
+     }
+    ],
+    "derived_volumes": [
+     "search-data"
+    ]
+   },
+   "error": ""
+  },
+  {
+   "name": "elasticsearch from two majors back ok",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  search:\n    image: elasticsearch:9.5.7@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - search-data:/usr/share/elasticsearch/data\nvolumes:\n  search-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "search",
+      "engine": "elasticsearch",
+      "major": 9,
+      "volume": "search-data",
+      "data_path": "/usr/share/elasticsearch/data",
+      "method": "rebuild",
+      "upgrade_from": [
+       7,
+       8
+      ]
+     }
+    ],
+    "derived_volumes": [
+     "search-data"
+    ]
+   },
+   "error": ""
+  },
+  {
+   "name": "elasticsearch elastic registry ok",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  search:\n    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.7@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - search-data:/usr/share/elasticsearch/data\nvolumes:\n  search-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "search",
+      "engine": "elasticsearch",
+      "major": 9,
+      "volume": "search-data",
+      "data_path": "/usr/share/elasticsearch/data",
+      "method": "rebuild"
+     }
+    ],
+    "derived_volumes": [
+     "search-data"
+    ]
+   },
+   "error": ""
+  },
+  {
+   "name": "elasticsearch not derived",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  search:\n    image: elasticsearch:9.5.7@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - search-data:/usr/share/elasticsearch/data\nvolumes:\n  search-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "search",
+      "engine": "elasticsearch",
+      "major": 9,
+      "volume": "search-data",
+      "data_path": "/usr/share/elasticsearch/data",
+      "method": "rebuild"
+     }
+    ]
+   },
+   "error": "databases[0] (search): method rebuild needs volume \"search-data\" in derived_volumes (its data is emptied and rebuilt by the app, never migrated)"
+  },
+  {
+   "name": "elasticsearch major as a series",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  search:\n    image: elasticsearch:9.5.7@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - search-data:/usr/share/elasticsearch/data\nvolumes:\n  search-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "search",
+      "engine": "elasticsearch",
+      "major": "9.5",
+      "volume": "search-data",
+      "data_path": "/usr/share/elasticsearch/data",
+      "method": "rebuild"
+     }
+    ],
+    "derived_volumes": [
+     "search-data"
+    ]
+   },
+   "error": "databases[0] (search): Elasticsearch majors are numbers, not 9.5"
+  },
+  {
+   "name": "elasticsearch method snapshot not built",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  search:\n    image: elasticsearch:9.5.7@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - search-data:/usr/share/elasticsearch/data\nvolumes:\n  search-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "search",
+      "engine": "elasticsearch",
+      "major": 9,
+      "volume": "search-data",
+      "data_path": "/usr/share/elasticsearch/data",
+      "method": "snapshot_stepwise"
+     }
+    ],
+    "derived_volumes": [
+     "search-data"
+    ]
+   },
+   "error": "databases[0] (search): method \"snapshot_stepwise\" is not supported (rebuild)"
+  },
+  {
+   "name": "elasticsearch major doesn't match",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  search:\n    image: elasticsearch:9.5.7@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - search-data:/usr/share/elasticsearch/data\nvolumes:\n  search-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "search",
+      "engine": "elasticsearch",
+      "major": 8,
+      "volume": "search-data",
+      "data_path": "/usr/share/elasticsearch/data",
+      "method": "rebuild"
+     }
+    ],
+    "derived_volumes": [
+     "search-data"
+    ]
+   },
+   "error": "databases[0] (search): major 8 doesn't match its image \"elasticsearch:9.5.7@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\""
+  },
+  {
+   "name": "elasticsearch unlisted server",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  search:\n    image: elasticsearch:9.5.7@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    volumes:\n      - search-data:/usr/share/elasticsearch/data\nvolumes:\n  search-data: {}\n",
+   "manifest": {
+    "databases": [],
+    "derived_volumes": [
+     "search-data"
+    ]
+   },
+   "error": "service \"search\" runs Elasticsearch with a data volume: declare it in databases"
   }
  ]
 }

@@ -6,12 +6,14 @@
 #   - database majors: PostgreSQL majors arrive as PRs (major-update, merged by
 #     hand) that the db-major-guard lint and the template's database upgrade
 #     test check (contract §13.19: bump databases: major, add the old one to
-#     upgrade_from); mysql and mariadb majors too (database upgrades, plan
-#     2: a new release series is a major); redis and mongo majors stay
-#     ignored until their upgrade plans ship;
+#     upgrade_from); mysql and mariadb (plan 2: a new release series is a
+#     major), mongo and elasticsearch (plan 3) majors too; redis majors stay
+#     ignored until a template declares its persistent Redis;
 #   - GitLab and Nextcloud majors must follow the upstream upgrade path, so
 #     only minor/patch updates are proposed;
-#   - Elasticsearch (Nextcloud's full-text search) majors move by hand;
+#   - Elasticsearch (Nextcloud's full-text search): a major empties and
+#     rebuilds the derived index (databases: method rebuild); accept one only
+#     after checking fulltextsearch_elasticsearch supports it;
 #   - one PR per week for every template's minor / patch updates (multi-image
 #     apps move in lockstep in it); majors arrive one by one;
 #   - AI companions are images of their template's compose.yml, tracked
@@ -23,8 +25,10 @@
 #     hand except patches, so each minor is re-vetted;
 #   - ai-chat: LibreChat (ghcr.io/librechat-ai/librechat, api and config
 #     share it), mongo and getmeili/meilisearch are tracked; MongoDB majors
-#     (7.0 for now: 8.x refuses Linux kernels 6.19 to 7.0.13) and
-#     Meilisearch minors (its data format changes) move by hand;
+#     arrive as PRs (one major at a time; close 8.x while it refuses Linux
+#     kernels 6.19 to 7.0.12, GitHub's runners included — the Hub refuses
+#     that upgrade on such hosts) and Meilisearch minors (its data format
+#     changes) move by hand;
 #   - stalwart (the mail provider) moves by hand: an update holds the wired
 #     provider until re-confirmed (ignore rules below);
 #   - no pre-releases (pip, Go and Actions skip them by default; docker
@@ -121,10 +125,8 @@ updates:
           - "adguard/adguardhome"
     ignore:
       # postgres (plan 1), mysql and mariadb (plan 2) majors are no longer
-      # ignored (database upgrades).
+      # ignored (database upgrades); mongo and elasticsearch (plan 3) too.
       - dependency-name: "redis"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "mongo"
         update-types: ["version-update:semver-major"]
       # LiteLLM 1.109+ refuses new SSO accounts past five users on free
       # installs, which breaks the multi-user model (user ruling 2026-12-05:
@@ -142,12 +144,6 @@ updates:
       - dependency-name: "gitlab/gitlab-ce"
         update-types: ["version-update:semver-major"]
       - dependency-name: "nextcloud"
-        update-types: ["version-update:semver-major"]
-      # Nextcloud's full-text search (nextcloud-search, -init): majors by
-      # hand, after checking fulltextsearch_elasticsearch supports them; the
-      # index is rebuilt, never migrated (the database-upgrades flow will
-      # take this over). Minors and patches auto-merge once Test Apps passes.
-      - dependency-name: "elasticsearch"
         update-types: ["version-update:semver-major"]
       - dependency-name: "*cbcoutinho/nextcloud-mcp-server"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]

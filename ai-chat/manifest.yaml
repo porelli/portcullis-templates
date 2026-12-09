@@ -124,3 +124,14 @@ ai:
       mount: /portcullis/ai-providers
     env:
       service: api
+
+# The database server this template bundles (contract §13.19): the Hub
+# upgrades its data one major at a time (the featureCompatibilityVersion
+# raised each time). MongoDB stays on 7.0 while 8.x refuses Linux kernels
+# 6.19 to 7.0.12 (compose.yml); the path 7.0 → 8.0 is ready.
+databases:
+  - service: mongodb
+    engine: mongo
+    major: "7.0"
+    volume: mongodb-data
+    data_path: /data/db
