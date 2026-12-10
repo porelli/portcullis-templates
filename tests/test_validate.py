@@ -401,6 +401,32 @@ class TestV2Refuses(Case):
         self.assertTrue(e and 'moves MySQL 8.4 → 9.7: set its databases: major to "9.7"' in e[0] and w, (e, w))
         self.assertEqual(g.judge("a", {"db": (v.Major(12, 0, True), "mariadb:12.0.2")}, {"db": (v.Major(12, 1, True), "mariadb:12.1.1")}, {"databases": [{"service": "db", "major": "12.1", "upgrade_from": ["12.0"]}]})[2], True)
 
+    def test_updates_vectors(self) -> None:
+        """The shared vectors (tests/updates_vectors.json = Hub
+        internal/templates/testdata/updates_vectors.json, byte for byte):
+        the image-change kinds, the security matcher and the updates:
+        block's texts (contract §11.12, §13.21)."""
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "updates_vectors.json")
+        with open(path, encoding="utf-8") as f:
+            doc = json.load(f)
+        self.assertGreaterEqual(len(doc["classify"]), 20)
+        for c in doc["classify"]:
+            with self.subTest(f"{c['from']} -> {c['to']}"):
+                self.assertEqual(v.classify_image(c["from"], c["to"]), c["want"])
+        for c in doc["fixed"]:
+            with self.subTest(f"fixed_in {c['fixed_in']} {c['from']} -> {c['to']}"):
+                self.assertEqual(v.fixed_by(c["fixed_in"], c["from"], c["to"]), c["want"])
+        self.assertGreaterEqual(len(doc["cases"]), 9)
+        for vec in doc["cases"]:
+            with self.subTest(vec["name"]):
+                compose = v.yaml.load(vec["compose"], Loader=v._UniqueKeyLoader)  # noqa: S506 - SafeLoader subclass
+                errs = v.updates_errors(vec["manifest"], compose)
+                self.assertEqual(errs, [vec["error"]] if vec["error"] else [])
+
+    def test_updated_hook_trigger(self) -> None:
+        """when: [updated] is a hook trigger (an app update's verify step)."""
+        self.assertIn("updated", v.HOOK_TRIGGERS)
+
     def test_dbupgrade_vectors(self) -> None:
         """The shared vectors (tests/dbupgrade_vectors.json = Hub
         internal/templates/testdata/dbupgrade_vectors.json, byte for

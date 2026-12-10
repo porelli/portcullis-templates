@@ -171,6 +171,29 @@
       "maxItems": 8,
       "items": {"$ref": "#/$defs/database"}
     },
+    "updates": {
+      "description": "Contracts §13.21 (NEW, app updates): the template's own major (raised for a breaking template change: an update that raises it is a major one) and the updates that fix advisories. tests/validate.py check_updates mirrors the Hub's ValidateUpdates.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "major": {"description": "The template's own major (default 1).", "type": "integer", "minimum": 1, "maximum": 1000},
+        "security": {
+          "description": "Updates that fix advisories: moving service's image tag from below fixed_in to it or later fixes them.",
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["service", "fixed_in", "advisories"],
+            "properties": {
+              "service": {"$ref": "#/$defs/serviceName"},
+              "fixed_in": {"description": "A version: numbers and dots, like 2.8.1.", "type": "string", "pattern": "^v?[0-9]+(\\.[0-9]+)*$", "maxLength": 40},
+              "advisories": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"type": "string", "pattern": "^(GHSA(-[23456789cfghjmpqrvwx]{4}){3}|CVE-[0-9]{4}-[0-9]{4,7})$"}}
+            }
+          }
+        }
+      }
+    },
     "derived_volumes": {
       "description": "Contracts §3 (NEW, full-text search): compose volume keys whose contents the app rebuilds by itself (e.g. a search index). The Hub's backups skip them and a restore leaves them empty (§11.5, §11.6). Each entry is a top-level compose volume, listed once (tests/validate.py check_derived_volumes).",
       "type": "array",
@@ -942,7 +965,7 @@
         "service": {"$ref": "#/$defs/serviceName"},
         "user": {"type": "string"},
         "command": {"description": "argv, run directly (no sh -c).", "type": "array", "items": {"type": "string"}},
-        "when": {"description": "start | settings_change | membership_change | credential_change (a person_secret credential was created, regenerated, revoked or voided) | db_upgraded (a database upgrade's check, after the app started on the new major; contracts §13.19) | ai (run only by the AI machinery: the mint, revoke or on_change hook an ai: block names; exactly when: [ai], never with another trigger) | vpn (run only by the VPN machinery: the identity or dns hook a vpn: block names; exactly when: [vpn], never with another trigger).", "type": "array", "items": {"type": "string"}},
+        "when": {"description": "start | settings_change | membership_change | credential_change (a person_secret credential was created, regenerated, revoked or voided) | db_upgraded (a database upgrade's check, after the app started on the new major; contracts §13.19) | updated (an app update's check, after the app started on its new version; contracts §11.12) | ai (run only by the AI machinery: the mint, revoke or on_change hook an ai: block names; exactly when: [ai], never with another trigger) | vpn (run only by the VPN machinery: the identity or dns hook a vpn: block names; exactly when: [vpn], never with another trigger).", "type": "array", "items": {"type": "string"}},
         "timeout": {"description": "A Go duration such as 60s; default 30s, at most 10m.", "type": "string"}
       }
     },
