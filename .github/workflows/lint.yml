@@ -140,6 +140,23 @@ jobs:
           curl -fsSL "https://raw.githubusercontent.com/porelli/portcullis-hub/$hub_ref/internal/templates/testdata/dbupgrade_vectors.json" -o /tmp/hub_dbupgrade_vectors.json
           cmp tests/dbupgrade_vectors.json /tmp/hub_dbupgrade_vectors.json
 
+      # App-update vectors (the image-change kinds and the updates: block,
+      # contract §11.12, §13.21) must match the Hub's copy. Same-named
+      # branch if it exists, else main.
+      - name: Update vectors match the Hub
+        env:
+          REF: ${{ github.head_ref || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --heads https://github.com/porelli/portcullis-hub.git "refs/heads/$REF" >/dev/null 2>&1; then
+            hub_ref="$REF"
+          else
+            hub_ref="main"
+          fi
+          echo "Checking updates_vectors.json against portcullis-hub branch: $hub_ref"
+          curl -fsSL "https://raw.githubusercontent.com/porelli/portcullis-hub/$hub_ref/internal/templates/testdata/updates_vectors.json" -o /tmp/hub_updates_vectors.json
+          cmp tests/updates_vectors.json /tmp/hub_updates_vectors.json
+
       # db-major-guard (contract §13.19): a PR that moves a database
       # server's major says how the Hub upgrades instances' data (its
       # databases: entry); Test Apps then runs that template's upgrade test.

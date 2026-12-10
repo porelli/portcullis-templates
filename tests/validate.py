@@ -1497,6 +1497,7 @@ def check_compose(t: Template, r: Report) -> None:
     check_relative_binds(t, services, r)
     check_setup(t, services, routers, r)
     check_databases(t, services, r)
+    check_updates(t, services, r)
     check_derived_volumes(t, r)
     check_lockstep_images(services, t, r)
 
@@ -3401,7 +3402,7 @@ RESOLVE_TYPES: Dict[str, Optional[Set[str]]] = {
     "union": {"list", "multi_enum", "groups"}, "intersection": {"list", "multi_enum", "groups"},
     "any": {"bool"}, "all": {"bool"},
 }
-HOOK_TRIGGERS = ("start", "settings_change", "membership_change", "credential_change", "db_upgraded", "ai", "vpn")   # ai: AI support, vpn: VPN providers (§13.8)
+HOOK_TRIGGERS = ("start", "settings_change", "membership_change", "credential_change", "db_upgraded", "updated", "ai", "vpn")   # ai: AI support, vpn: VPN providers (§13.8)
 RELOAD_SIGNALS = {"HUP", "USR1", "USR2"}
 GENERATE_CHARSETS = {"hex", "alphanumeric", "ascii_printable"}
 CLAIM_JSON_TYPES = {"int", "string", "bool", "json"}
@@ -6171,7 +6172,7 @@ class _SpecCheck:
                 problems.append("user contains control characters")
             when = h.get("when") or []
             if not when:
-                problems.append("when must list at least one trigger (start, settings_change, membership_change, credential_change, ai, vpn, db_upgraded)")
+                problems.append("when must list at least one trigger (start, settings_change, membership_change, credential_change, ai, vpn, db_upgraded, updated)")
             for tr in when:
                 if tr not in HOOK_TRIGGERS:
                     problems.append(f"when {json.dumps(scalar_text(tr))} must be start, settings_change, membership_change, "
@@ -8666,6 +8667,150 @@ def check_databases(t: Template, services: Dict[str, Any], r: Report) -> None:
     LintDatabases checks it."""
     for e in database_errors(t.manifest or {}, dict(t.compose or {}, services=services)):
         r.error(t.m_where, e, "declare every database server the template bundles: its major, the majors the app runs with and the ones it upgrades from (manifest reference: databases)")
+
+
+# ── App updates: the updates: block (contracts §11.12, §13.21) ──────
+# Mirrors portcullis-hub internal/templates/updates.go (ClassifyImage,
+# FixedBy, ValidateUpdates) with the same texts; shared vectors
+# tests/updates_vectors.json = Hub internal/templates/testdata/updates_vectors.json.
+
+_UPD_TAG_RE = re.compile(r"^v?([0-9]+(?:\.[0-9]+)*)(.*)$")
+_UPD_VERSION_RE = re.compile(r"^v?[0-9]+(?:\.[0-9]+)*$")
+_UPD_NUMS_RE = re.compile(r"[0-9.]+")
+_UPD_ADVISORY_RE = re.compile(r"^(GHSA(-[23456789cfghjmpqrvwx]{4}){3}|CVE-[0-9]{4}-[0-9]{4,7})$")
+UPDATE_CHANGES = ("none", "patch", "minor", "major")
+
+
+def parse_image_ref(ref: str) -> Tuple[str, str, str]:
+    """(repository normalised as docker.io/library/<name> for official
+    images, tag, digest) of an image reference."""
+    digest = ""
+    if "@" in ref:
+        ref, digest = ref.split("@", 1)
+    tag = ""
+    i = ref.rfind(":")
+    if i >= 0 and "/" not in ref[i + 1:]:
+        ref, tag = ref[:i], ref[i + 1:]
+    parts = ref.split("/")
+    if len(parts) == 1:
+        repo = "docker.io/library/" + ref
+    elif not any(c in parts[0] for c in ".:") and parts[0] != "localhost":
+        repo = "docker.io/" + ref
+    elif parts[0] == "index.docker.io":
+        repo = "docker.io/" + "/".join(parts[1:])
+    else:
+        repo = ref
+    return repo, tag, digest
+
+
+def _tag_version(tag: str) -> Optional[Tuple[List[int], str, str]]:
+    m = _UPD_TAG_RE.match(tag)
+    if not m:
+        return None
+    nums = []
+    for p in m.group(1).split("."):
+        if len(p) > 9:
+            return None
+        nums.append(int(p))
+    rest = m.group(2)
+    return nums, _UPD_NUMS_RE.sub("", rest), ",".join(_UPD_NUMS_RE.findall(rest))
+
+
+def _num_at(n: List[int], i: int) -> int:
+    return n[i] if i < len(n) else 0
+
+
+def _cmp_nums(a: List[int], b: List[int]) -> int:
+    for i in range(max(len(a), len(b))):
+        x, y = _num_at(a, i), _num_at(b, i)
+        if x != y:
+            return -1 if x < y else 1
+    return 0
+
+
+def classify_image(frm: str, to: str) -> str:
+    """The kind of an image change (none, patch, minor, major)."""
+    if frm == to:
+        return "none"
+    if not frm or not to:
+        return "major"
+    ra, ta, da = parse_image_ref(frm)
+    rb, tb, db = parse_image_ref(to)
+    if ra != rb:
+        return "major"
+    if ta == tb:
+        return "none" if da == db else "patch"
+    va, vb = _tag_version(ta), _tag_version(tb)
+    if va is None or vb is None or va[1] != vb[1]:
+        return "major"
+    for i in range(max(len(va[0]), len(vb[0]))):
+        if _num_at(va[0], i) == _num_at(vb[0], i):
+            continue
+        if i == 0:
+            return "major"
+        if i == 1 and _num_at(va[0], 0) == 0:
+            return "major"
+        if i == 1:
+            return "minor"
+        return "patch"
+    if va[2] != vb[2]:
+        return "minor"
+    return "patch"
+
+
+def fixed_by(fixed_in: str, frm: str, to: str) -> bool:
+    """Moving an image from frm to to crosses fixed_in."""
+    if not _UPD_VERSION_RE.match(fixed_in):
+        return False
+    fv = _tag_version(fixed_in)
+    va, vb = _tag_version(parse_image_ref(frm)[1]), _tag_version(parse_image_ref(to)[1])
+    if fv is None or va is None or vb is None:
+        return False
+    return _cmp_nums(va[0], fv[0]) < 0 <= _cmp_nums(vb[0], fv[0])
+
+
+def updates_errors(manifest: Dict[str, Any], compose: Dict[str, Any]) -> List[str]:
+    """The updates: block's first problem (the Hub's ValidateUpdates), as a
+    one-element list ([] = fine)."""
+    u = manifest.get("updates")
+    if not isinstance(u, dict):
+        return []
+    major = u.get("major", 0) or 0
+    if isinstance(major, int) and not isinstance(major, bool):
+        if major < 0:
+            return [f"updates.major {major} must be 1 or more"]
+        if major > 1000:
+            return [f"updates.major {major} must be 1000 or less"]
+    sec = u.get("security") or []
+    if len(sec) > 50:
+        return ["updates.security: at most 50 entries"]
+    services = (compose or {}).get("services") or {}
+    for i, e in enumerate(sec):
+        e = e if isinstance(e, dict) else {}
+        svc = scalar_text(e.get("service"))
+        if svc not in services or not isinstance(services.get(svc), dict):
+            return [f"updates.security[{i}]: service {json.dumps(svc)} is not a compose service"]
+        at = f"updates.security[{i}] ({svc})"
+        fixed = scalar_text(e.get("fixed_in"))
+        if not _UPD_VERSION_RE.match(fixed) or len(fixed) > 40:
+            return [f"{at}: fixed_in {json.dumps(fixed)} is not a version (numbers and dots, like 2.8.1)"]
+        tag = parse_image_ref(scalar_text(services[svc].get("image")))[1]
+        if _tag_version(tag) is None:
+            return [f"{at}: its image's tag {json.dumps(tag)} is not a version fixed_in can be compared with"]
+        adv = e.get("advisories") or []
+        if not isinstance(adv, list) or not 1 <= len(adv) <= 20:
+            return [f"{at}: advisories must list 1 to 20 ids"]
+        for a in adv:
+            if not _UPD_ADVISORY_RE.match(scalar_text(a)):
+                return [f"{at}: advisory {json.dumps(scalar_text(a))} is not a GHSA or CVE id (GHSA-xxxx-xxxx-xxxx, CVE-2026-12345)"]
+    return []
+
+
+def check_updates(t: Template, services: Dict[str, Any], r: Report) -> None:
+    """The updates: block (contracts §13.21), as the Hub's ValidateUpdates
+    checks it."""
+    for e in updates_errors(t.manifest or {}, dict(t.compose or {}, services=services)):
+        r.error(t.m_where, e, "updates.major is the template's own major; updates.security names versions that fix advisories (manifest reference: updates)")
 
 
 def check_relative_binds(t: Template, services: Dict[str, Any], r: Report) -> None:
