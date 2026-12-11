@@ -253,7 +253,7 @@ for m in "${MOVED[@]}"; do
       fail "$svc: the upgrade job failed"
       exit 1
     fi
-    myjob "$new_img" finalize "$from" "$to" >/dev/null
+    fin=$(myjob "$new_img" finalize "$from" "$to" 2>&1) && grep -qx 'PCU result=ok' <<<"$fin" || { echo "$fin" | tail -20; fail "$svc: finalize failed"; exit 1; }
     continue
   fi
   helper=$(jq -r --arg k "$from-to-$to" '.postgres[$k] // empty' <<<"$CATALOG")
@@ -274,7 +274,9 @@ for m in "${MOVED[@]}"; do
     fail "$svc: the upgrade job failed"
     exit 1
   fi
-  job finalize >/dev/null
+  # The old cluster removed (from 18 on its empty <old>/docker may stay in
+  # the root-owned <old>/: the helper never runs as root).
+  fin=$(job finalize 2>&1) && grep -qx 'PCU result=finalized' <<<"$fin" || { echo "$fin" | tail -20; fail "$svc: finalize failed"; exit 1; }
 done
 
 # ── 3. the working tree's version on the upgraded data ──

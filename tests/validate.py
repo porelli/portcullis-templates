@@ -8290,7 +8290,7 @@ def relative_bind_errors(tdir: str, tid: str, services: Dict[str, Any], compose:
 
 # The hops the Hub's pg-upgrade helper images carry (the shared vectors'
 # "pairs"; the Hub's catalogue pins exactly these).
-DATABASE_PAIRS: Dict[str, Dict[int, List[int]]] = {"postgres": {16: [18], 17: [18]}}
+DATABASE_PAIRS: Dict[str, Dict[int, List[int]]] = {"postgres": {16: [18, 19], 17: [18, 19], 18: [19]}}
 POSTGRES_REPOS = {"postgres", "library/postgres", "docker.io/library/postgres"}
 PG_DATA_FLAT = "/var/lib/postgresql/data"
 PG_DATA_VERSIONED = "/var/lib/postgresql"
