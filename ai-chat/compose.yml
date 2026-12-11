@@ -154,7 +154,7 @@ services:
   # SERVER-121912), GitHub's runners included; 7.0 isn't affected and is
   # supported by LibreChat. Move to 8 by hand once that is behind us.
   mongodb:
-    image: mongo:7.0.48@sha256:41e8195b2791692695e1dc9bd21cd51d0a3af05fff8ace9304a5c1acf94f1ae1
+    image: mongo:9.0.8@sha256:f3ab7aaf2a3e69494655e418eb450569a0bb6a1a913c3dc624245a0000bfaf4b
     environment:
       MONGO_INITDB_ROOT_USERNAME: librechat
       MONGO_INITDB_ROOT_PASSWORD: ${AI_CHAT_MONGO_PASSWORD:?AI_CHAT_MONGO_PASSWORD must be set}
