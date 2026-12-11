@@ -128,6 +128,18 @@ updates:
       # ignored (database upgrades); mongo and elasticsearch (plan 3) too.
       - dependency-name: "redis"
         update-types: ["version-update:semver-major"]
+      # MySQL 26.x is the Innovation track (Docker Hub 2026-12-10: `lts` =
+      # 9.7.4, `innovation` / `latest` = 26.10.0). Upstream allows 9.7 LTS ->
+      # a 26.x Innovation release in place, but ruling P2-R3 (database
+      # upgrades plan 2; templates.EngineSeries / validate.py hop_allowed)
+      # moves an LTS only to the next LTS: an Innovation release is replaced
+      # every quarter and has no way back to an LTS until the next one.
+      # guacamole and firefox-sync-fxa stay on 9.7 (#171 / #172 closed);
+      # when the next LTS ships, add it to the engine series (Hub and
+      # validator) and drop this ignore. 27.x+ Innovation PRs re-surface
+      # for a fresh look.
+      - dependency-name: "mysql"
+        versions: [">= 26.0, < 27.0"]
       # LiteLLM 1.109+ refuses new SSO accounts past five users on free
       # installs, which breaks the multi-user model (user ruling 2026-12-05:
       # pinned at v1.108.0, re-evaluate later; see litellm/compose.yml).
