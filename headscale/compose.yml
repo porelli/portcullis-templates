@@ -162,7 +162,7 @@ services:
   # only, against Headscale's REST API with the "Headscale API key" setting
   # (the headscale image is distroless: no shell for its CLI + jq).
   vpn-glue:
-    image: docker.io/library/python:3.15.2-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
+    image: docker.io/library/python:3.16.0a1-alpine@sha256:57d59f9badcd47eabb3ed920d3bd5ae02f44664fc224ae57f1687980227741d2
     command: ["sleep", "infinity"]
     init: true
     environment:

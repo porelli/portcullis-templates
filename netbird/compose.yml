@@ -47,7 +47,7 @@ services:
       COTURN_AUTH_SECRET: ${COTURN_AUTH_SECRET:?COTURN_AUTH_SECRET must be set}
 
   netbird-management:
-    image: netbirdio/management:0.84.1@sha256:608c638914440799bf811bed9642ded3ffbd1f4294b5d70c69e8ac8cf867ef2e
+    image: netbirdio/management:0.85.0@sha256:4ce96a0460249b6106f12de166f087bc991e3aafd752ded94abdb73b66f4e425
     entrypoint: ["/bin/sh", "/etc/netbird/management-entrypoint.sh"]
     command: >
       --port 8011
@@ -94,7 +94,7 @@ services:
     restart: unless-stopped
 
   netbird-signal:
-    image: netbirdio/signal:0.84.1@sha256:01cd37b0c8a923d4b295a9ee57c540c46b815a67b064c37eaa2689c31b0ae5aa
+    image: netbirdio/signal:0.85.0@sha256:029150496719ba634f58970b8c98f03481900c7548c020a29b7fb3c0b4aa03a1
     networks:
       - default
       - portcullis-proxy
@@ -110,7 +110,7 @@ services:
     restart: unless-stopped
 
   netbird-dashboard:
-    image: netbirdio/dashboard:v2.100.0@sha256:0b06599c1ce9b91448faf3fae682fe66603c67034b2bd093dc66165283d031cd
+    image: netbirdio/dashboard:v2.101.0@sha256:4ffc76afda0c0d8cf4de9cea50a293b4760e139d59c43f8a8080920eea307bd1
     environment:
       NETBIRD_MGMT_API_ENDPOINT: https://${PORTCULLIS_HOST_NETBIRD_DASH:-netbird.portcullis.local}
       NETBIRD_MGMT_GRPC_API_ENDPOINT: https://${PORTCULLIS_HOST_NETBIRD_DASH:-netbird.portcullis.local}
