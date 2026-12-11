@@ -149,10 +149,11 @@ services:
       traefik.http.services.ai.loadbalancer.server.port: "3080"
     restart: unless-stopped
 
-  # MongoDB 7.0: every 8.x release refuses to start (or crashes) on Linux
-  # kernels 6.19 to 7.0.13 (tcmalloc and the kernel's rseq change,
-  # SERVER-121912), GitHub's runners included; 7.0 isn't affected and is
-  # supported by LibreChat. Move to 8 by hand once that is behind us.
+  # MongoDB 7.0: every 8.x and 9.x release refuses to start (or crashes) on
+  # Linux kernels 6.19 to 7.0.13 (tcmalloc and the kernel's rseq change,
+  # SERVER-121912, SERVER-125742), GitHub's runners included; 7.0 isn't
+  # affected and is supported by LibreChat. Move to 8 by hand once that is
+  # behind us (Dependabot ignores 8.x and 9.x meanwhile).
   mongodb:
     image: mongo:7.0.48@sha256:41e8195b2791692695e1dc9bd21cd51d0a3af05fff8ace9304a5c1acf94f1ae1
     environment:
