@@ -258,7 +258,9 @@ for m in "${MOVED[@]}"; do
   fi
   helper=$(jq -r --arg k "$from-to-$to" '.postgres[$k] // empty' <<<"$CATALOG")
   [[ "$helper" =~ ^ghcr\.io/porelli/portcullis-pg-upgrade:[0-9]+-to-[0-9]+@sha256:[0-9a-f]{64}$ ]] || { fail "no pinned helper for $from → $to"; exit 1; }
-  owner=$(docker run --rm --network none --entrypoint stat -v "$volume:/v:ro" "$helper" -c '%u:%g' /v/PG_VERSION)
+  # The data's owner: PG_VERSION of the flat layout (before 18), else of
+  # the versioned one (<from>/docker, 18 on).
+  owner=$(docker run --rm --network none --entrypoint sh -v "$volume:/v:ro" "$helper" -c 'f=/v/PG_VERSION; [ -f "$f" ] || f="/v/$1/docker/PG_VERSION"; stat -c "%u:%g" "$f"' sh "$from")
   [[ "$owner" =~ ^[1-9][0-9]*:[0-9]+$ ]] || { fail "$svc: the data's owner is $owner"; exit 1; }
   job() {
     docker run --rm --network none --user "$owner" --read-only \
