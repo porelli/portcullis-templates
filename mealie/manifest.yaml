@@ -90,8 +90,8 @@ ai:
 databases:
   - service: mealie-db
     engine: postgres
-    major: 18
+    major: 19
     volume: mealie-db-data
     data_path: /var/lib/postgresql
-    runs_with: [17, 18]
-    upgrade_from: [17]
+    runs_with: [17, 18, 19]
+    upgrade_from: [17, 18]

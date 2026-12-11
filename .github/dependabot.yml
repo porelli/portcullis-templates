@@ -75,7 +75,6 @@ updates:
       - "/mealie"
       - "/motioneye"
       - "/netbird"
-      - "/nextcloud"
       - "/oxicloud"
       - "/paperless"
       - "/pdfcraft"
@@ -176,6 +175,33 @@ updates:
       # gets through is closed by the auto-merge workflow (.github/automerge).
       - dependency-name: "python"
         versions: [">= 3.16.0.a, < 3.16.0", ">= 3.17.0.a, < 3.17.0", ">= 3.18.0.a, < 3.18.0"]
+
+  # Nextcloud on its own entry: its PostgreSQL stays on 18 (2026-12-11)
+  # until a Nextcloud release lists 19 as supported (the system
+  # requirements of Nextcloud 34, which it runs, and 35 stop at 18), so its
+  # postgres majors are ignored here, for it alone. Otherwise as above (its
+  # patch and minor updates in one PR; the Nextcloud and nextcloud-mcp-server
+  # rules are the main entry's).
+  - package-ecosystem: docker-compose
+    directories:
+      - "/nextcloud"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "templates"
+    groups:
+      nextcloud-images:
+        update-types: ["minor", "patch"]
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "nextcloud"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "*cbcoutinho/nextcloud-mcp-server"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   - package-ecosystem: github-actions
     directory: "/"

@@ -253,12 +253,14 @@ for m in "${MOVED[@]}"; do
       fail "$svc: the upgrade job failed"
       exit 1
     fi
-    myjob "$new_img" finalize "$from" "$to" >/dev/null
+    fin=$(myjob "$new_img" finalize "$from" "$to" 2>&1) && grep -qx 'PCU result=ok' <<<"$fin" || { echo "$fin" | tail -20; fail "$svc: finalize failed"; exit 1; }
     continue
   fi
   helper=$(jq -r --arg k "$from-to-$to" '.postgres[$k] // empty' <<<"$CATALOG")
   [[ "$helper" =~ ^ghcr\.io/porelli/portcullis-pg-upgrade:[0-9]+-to-[0-9]+@sha256:[0-9a-f]{64}$ ]] || { fail "no pinned helper for $from → $to"; exit 1; }
-  owner=$(docker run --rm --network none --entrypoint stat -v "$volume:/v:ro" "$helper" -c '%u:%g' /v/PG_VERSION)
+  # The data's owner: PG_VERSION of the flat layout (before 18), else of
+  # the versioned one (<from>/docker, 18 on).
+  owner=$(docker run --rm --network none --entrypoint sh -v "$volume:/v:ro" "$helper" -c 'f=/v/PG_VERSION; [ -f "$f" ] || f="/v/$1/docker/PG_VERSION"; stat -c "%u:%g" "$f"' sh "$from")
   [[ "$owner" =~ ^[1-9][0-9]*:[0-9]+$ ]] || { fail "$svc: the data's owner is $owner"; exit 1; }
   job() {
     docker run --rm --network none --user "$owner" --read-only \
@@ -274,7 +276,9 @@ for m in "${MOVED[@]}"; do
     fail "$svc: the upgrade job failed"
     exit 1
   fi
-  job finalize >/dev/null
+  # The old cluster removed (from 18 on its empty <old>/docker may stay in
+  # the root-owned <old>/: the helper never runs as root).
+  fin=$(job finalize 2>&1) && grep -qx 'PCU result=finalized' <<<"$fin" || { echo "$fin" | tail -20; fail "$svc: finalize failed"; exit 1; }
 done
 
 # ── 3. the working tree's version on the upgraded data ──

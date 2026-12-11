@@ -2,10 +2,15 @@
  "pairs": {
   "postgres": {
    "16": [
-    18
+    18,
+    19
    ],
    "17": [
-    18
+    18,
+    19
+   ],
+   "18": [
+    19
    ]
   }
  },
@@ -187,6 +192,36 @@
   {
    "engine": "postgres",
    "from": "15",
+   "to": "18",
+   "allowed": false
+  },
+  {
+   "engine": "postgres",
+   "from": "16",
+   "to": "19",
+   "allowed": true
+  },
+  {
+   "engine": "postgres",
+   "from": "17",
+   "to": "19",
+   "allowed": true
+  },
+  {
+   "engine": "postgres",
+   "from": "18",
+   "to": "19",
+   "allowed": true
+  },
+  {
+   "engine": "postgres",
+   "from": "15",
+   "to": "19",
+   "allowed": false
+  },
+  {
+   "engine": "postgres",
+   "from": "19",
    "to": "18",
    "allowed": false
   },
@@ -429,6 +464,33 @@
       "upgrade_from": [
        16,
        17
+      ]
+     }
+    ]
+   },
+   "error": ""
+  },
+  {
+   "name": "pg19 runs with 16, 17 and 18, upgrades from each in one hop",
+   "compose": "services:\n  app:\n    image: nginx:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  db:\n    image: postgres:19.0-alpine@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    volumes:\n      - db-data:/var/lib/postgresql\nvolumes:\n  db-data: {}\n",
+   "manifest": {
+    "databases": [
+     {
+      "service": "db",
+      "engine": "postgres",
+      "major": 19,
+      "volume": "db-data",
+      "data_path": "/var/lib/postgresql",
+      "runs_with": [
+       16,
+       17,
+       18,
+       19
+      ],
+      "upgrade_from": [
+       16,
+       17,
+       18
       ]
      }
     ]
@@ -793,7 +855,7 @@
      }
     ]
    },
-   "error": "databases[0] (db): there is no upgrade path from PostgreSQL 15 to 18 (supported: 16 → 18, 17 → 18)"
+   "error": "databases[0] (db): there is no upgrade path from PostgreSQL 15 to 18 (supported: 16 → 18, 16 → 19, 17 → 18, 17 → 19, 18 → 19)"
   },
   {
    "name": "no helper to 17",
@@ -812,7 +874,7 @@
      }
     ]
    },
-   "error": "databases[0] (db): there is no upgrade path from PostgreSQL 16 to 17 (supported: 16 → 18, 17 → 18)"
+   "error": "databases[0] (db): there is no upgrade path from PostgreSQL 16 to 17 (supported: 16 → 18, 16 → 19, 17 → 18, 17 → 19, 18 → 19)"
   },
   {
    "name": "client listed ok",

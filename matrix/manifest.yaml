@@ -129,8 +129,8 @@ ai:
 databases:
   - service: matrix-db
     engine: postgres
-    major: 18
+    major: 19
     volume: matrix-db-data
     data_path: /var/lib/postgresql
-    runs_with: [16, 18]
-    upgrade_from: [16]
+    runs_with: [16, 18, 19]
+    upgrade_from: [16, 18]

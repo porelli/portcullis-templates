@@ -136,6 +136,8 @@ ai:
 databases:
   - service: paperless-db
     engine: postgres
-    major: 18
+    major: 19
     volume: paperless-db-data
     data_path: /var/lib/postgresql
+    runs_with: [18, 19]
+    upgrade_from: [18]

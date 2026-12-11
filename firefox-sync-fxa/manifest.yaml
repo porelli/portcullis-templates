@@ -315,11 +315,11 @@ ai:
 databases:
   - service: firefox-sync-fxa-db
     engine: postgres
-    major: 18
+    major: 19
     volume: firefox-sync-fxa-db-data
     data_path: /var/lib/postgresql
-    runs_with: [17, 18]
-    upgrade_from: [17]
+    runs_with: [17, 18, 19]
+    upgrade_from: [17, 18]
     clients: [firefox-sync-fxa-init]
   # The accounts database (MySQL 9.7 LTS); its one-shot clients run the
   # same image.
