@@ -133,19 +133,23 @@ ai:
       public_path: /mcp
       upstream: official
       source: https://github.com/grafana/mcp-grafana
-      # mcp-grafana 2.2.0 answers 2026-07-28 with 2025-11-25 (tests/apps/grafana.sh).
+      # mcp-grafana 2.6.0 answers 2026-07-28 with 2025-11-25 (tests/apps/grafana.sh).
       protocol: ["2025-11-25", "2025-06-18"]
       modes: [read_only, read_write]
       default_mode: read_only
       identity:
         mode: identity_headers
         caller_secret: {env: MCP_GRAFANA_SERVER_TOKEN, header: Authorization, format: "Bearer {secret}"}
-      # mcp-grafana 2.2.0's tools (tests/apps/grafana.sh checks these
+      # mcp-grafana 2.6.0's tools (tests/apps/grafana.sh checks these
       # against the real tools/list of both modes). alerting_rules_write
       # and alerting_silences_write delete through an `operation` argument
-      # (not `method`), so the whole tool is confirmed.
+      # (not `method`), so the whole tool is confirmed. save_chart (2.6.0)
+      # adds a panel to a dashboard or creates one. grafana_app_viz_renderer
+      # (2.6.0) returns no data, but exists only next to the query_datasource
+      # chart source, which --disable-write removes (raw queries can mutate
+      # data): it is a write so read-only mode never lists it (fail closed).
       tools:
-        writes: ["create_*", "update_*", "delete_*", "*_write", "add_activity_to_incident", "install_plugin"]
+        writes: ["create_*", "update_*", "delete_*", "*_write", "add_activity_to_incident", "install_plugin", "save_chart", "grafana_app_viz_renderer"]
         confirm: ["delete_*", "alerting_rules_write", "alerting_silences_write"]
         # grafana_api_request sends arbitrary request headers (the Role
         # header among them; also off with --disable-api);

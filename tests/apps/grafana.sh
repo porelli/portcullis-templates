@@ -284,15 +284,19 @@ gfc GET /api/user bob >/dev/null
 wait_for_url "http://${MCP_IP}:8000/healthz" 60 grafana-mcp || true
 # mcp IP TOKEN USER BODY [headers…]: the JSON-RPC answer; HTTP code in
 # $TMP/mcpcode. The token reaches curl on stdin, never on its argv.
+# MCP-Protocol-Version is $MCP_PV (default 2025-11-25), sent exactly once:
+# mcp-grafana 2.6.0 (go-sdk 1.9.0, modelcontextprotocol/go-sdk#1459) refuses
+# a repeated MCP-Protocol-Version header with -32020 "header mismatch".
 mcp() {
   local ip="$1" token="$2" user="$3" body="$4"; shift 4
+  local pv="${MCP_PV:-2025-11-25}"
   local hdr=()
   if [ -n "$user" ]; then hdr=(-H "X-Forwarded-User: $user"); fi
   printf '%s' "$body" > "$TMP/mcpreq"
   { [ -z "$token" ] || printf 'header = "Authorization: Bearer %s"\n' "$token"; } \
     | curl --config - -s --max-time 30 -o "$TMP/mcpout" -w '%{http_code}' -X POST "http://$ip:8000/mcp" \
       -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
-      -H 'MCP-Protocol-Version: 2025-11-25' ${hdr[@]+"${hdr[@]}"} "$@" --data-binary "@$TMP/mcpreq" > "$TMP/mcpcode" || echo 000 > "$TMP/mcpcode"
+      -H "MCP-Protocol-Version: $pv" ${hdr[@]+"${hdr[@]}"} "$@" --data-binary "@$TMP/mcpreq" > "$TMP/mcpcode" || echo 000 > "$TMP/mcpcode"
   if grep -q '^data: ' "$TMP/mcpout"; then sed -n 's/^data: //p' "$TMP/mcpout"; else cat "$TMP/mcpout"; fi
 }
 call() { printf '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"%s","arguments":%s}}' "$1" "$2"; }
@@ -337,7 +341,7 @@ fi
 # Protocol versions of the manifest.
 for v in 2025-11-25 2025-06-18; do
   INIT=$(printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"%s","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' "$v")
-  GOT=$(mcp "$MCP_IP" "$TOKEN" alice "$INIT" -H "MCP-Protocol-Version: $v" | jq -r '.result.protocolVersion // empty' 2>/dev/null || true)
+  GOT=$(MCP_PV="$v" mcp "$MCP_IP" "$TOKEN" alice "$INIT" | jq -r '.result.protocolVersion // empty' 2>/dev/null || true)
   [ "$GOT" = "$v" ] && pass "initialize $v -> $v" || fail "initialize $v -> '${GOT}'"
 done
 
