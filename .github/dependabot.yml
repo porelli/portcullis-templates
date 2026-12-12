@@ -24,10 +24,10 @@
 #     nextcloud-mcp-server (one maintainer, releases most days) moves by
 #     hand except patches, so each minor is re-vetted;
 #   - ai-chat: LibreChat (ghcr.io/librechat-ai/librechat, api and config
-#     share it), mongo and getmeili/meilisearch are tracked; MongoDB majors
-#     arrive as PRs (one major at a time; close 8.x while it refuses Linux
-#     kernels 6.19 to 7.0.12, GitHub's runners included — the Hub refuses
-#     that upgrade on such hosts) and Meilisearch minors (its data format
+#     share it), mongo and getmeili/meilisearch are tracked; MongoDB 8.x
+#     and 9.x are ignored while they refuse Linux kernels 6.19 to 7.0.13,
+#     GitHub's runners included (the Hub refuses those upgrades on such
+#     hosts; ignore rule below), and Meilisearch minors (its data format
 #     changes) move by hand;
 #   - stalwart (the mail provider) moves by hand: an update holds the wired
 #     provider until re-confirmed (ignore rules below);
@@ -139,6 +139,18 @@ updates:
       # for a fresh look.
       - dependency-name: "mysql"
         versions: [">= 26.0, < 27.0"]
+      # MongoDB 8.x and 9.x (ai-chat, the only template bundling mongo, stays
+      # on 7.0; #180 closed 2026-12-11). Every 8.x and 9.x release exits at
+      # start (8.0.0-8.0.20 crash) on Linux 6.19 to 7.0.13, 7.0.14 being the
+      # first fixed kernel (SERVER-121912, SERVER-125742), and GitHub's
+      # runners run such a kernel, so the template's 7.0 -> 8.0 -> 9.0
+      # upgrade test can't run there; the Hub refuses those hops on such
+      # hosts (dbupgrade kernelExclusions). LibreChat v0.8.9's own compose
+      # file pins mongo 8.0.20, not 9. Drop this once the runners' kernel is
+      # 7.0.14+ (or below 6.19): the Hub walks 7.0 -> 8.0 -> 9.0 one major at
+      # a time with upgrade_from ["7.0", "8.0"].
+      - dependency-name: "mongo"
+        versions: [">= 8.0, < 10.0"]
       # LiteLLM 1.109+ refuses new SSO accounts past five users on free
       # installs, which breaks the multi-user model (user ruling 2026-12-05:
       # pinned at v1.108.0, re-evaluate later; see litellm/compose.yml).
@@ -198,6 +210,16 @@ updates:
     ignore:
       - dependency-name: "postgres"
         update-types: ["version-update:semver-major"]
+      # MariaDB 12.0 to 13.2 (#183, 13.1.2, closed 2026-12-11; nextcloud is
+      # the only template bundling mariadb). Nextcloud 34, which it runs,
+      # lists MariaDB 10.6 / 10.11 / 11.4 / 11.8 only; 12.3 LTS arrives with
+      # Nextcloud 35 (moved by hand with it, one hop 11.8 -> 12.3 under
+      # P2-R3). 13.0-13.2 are rolling releases (13.3 is the 13 series' LTS,
+      # mariadb.org's maintenance policy), and 11.8 -> 13.x isn't one P2-R3
+      # hop (the next series is 12.0, the next LTS 12.3). 13.3+ re-surfaces
+      # for a fresh look.
+      - dependency-name: "mariadb"
+        versions: [">= 12.0, < 13.3"]
       - dependency-name: "nextcloud"
         update-types: ["version-update:semver-major"]
       - dependency-name: "*cbcoutinho/nextcloud-mcp-server"
