@@ -402,6 +402,14 @@ for t, v in rw.items():
         bad.append("tool %s deletes through its operation argument but is not in confirm" % t)
     if v["ann"].get("destructiveHint") and not cls("confirm", t):
         print("  INFO   %s: destructiveHint without confirm (the gate confirms it anyway)" % t)
+# render_grafana_app (an app visualisation that can write to Grafana) is
+# confirmed only through upstream's destructiveHint: if a bump drops the
+# hint, add it to confirm or hold the bump.
+r = rw.get("render_grafana_app")
+if r is None:
+    bad.append("render_grafana_app is gone from the read-write tools: re-check what replaced it")
+elif not r["ann"].get("destructiveHint") and not cls("confirm", "render_grafana_app"):
+    bad.append("render_grafana_app lost destructiveHint in read-write mode: add it to confirm or hold the bump")
 hidden = set(rw) - set(ro)
 if not hidden or not ro:
     bad.append("--disable-write hid nothing (or everything)")
