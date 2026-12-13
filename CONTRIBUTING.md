@@ -199,7 +199,8 @@ squash-merged once Lint and Test Apps both passed on the PR's head commit.
 Majors are labelled `major-update` and wait for a maintainer; pre-releases are
 closed; a red update keeps its PR open and opens (or adds to) an
 `update-failed` issue for that app and version jump, with the failing jobs and
-run links. The issue closes when the update merges. Craft release PRs
+run links. The issue closes when the update merges, whoever merges it, or
+when its PR is closed to skip that version. Craft release PRs
 (`craft-releases.yml`) are not covered: merge them by hand.
 
 `.core-ref` holds the core version the templates are tested against: a tag
