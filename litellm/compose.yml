@@ -4,7 +4,7 @@ services:
     # accounts past five users on free installs, which breaks the multi-user
     # model (and 1.112's UI names SSO users by an id). Dependabot ignores
     # >= 1.109 (.github/dependabot.yml) until this is re-evaluated.
-    image: ghcr.io/berriai/litellm:1.108.30@sha256:0332cbebc41c9f6dfaa6b51f8519ab331d6ce84d9bbe828073831b79a7c34d6a
+    image: ghcr.io/berriai/litellm:1.108.31@sha256:db9120fe865a58519ec17dc3315e6149601bc86731e3e97b24dc248b283cc205
     environment:
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?LITELLM_MASTER_KEY must be set}
       DATABASE_URL: postgresql://litellm:${LITELLM_DB_PASSWORD:?LITELLM_DB_PASSWORD must be set}@litellm-db:5432/litellm

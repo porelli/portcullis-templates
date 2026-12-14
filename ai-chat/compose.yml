@@ -155,7 +155,7 @@ services:
   # affected and is supported by LibreChat. Move to 8 by hand once that is
   # behind us (Dependabot ignores 8.x and 9.x meanwhile).
   mongodb:
-    image: mongo:7.0.48@sha256:41e8195b2791692695e1dc9bd21cd51d0a3af05fff8ace9304a5c1acf94f1ae1
+    image: mongo:7.0.50@sha256:3210401160ca092340cc794e2c26a428032b9b7b17cefc96a7e347d894bb1e02
     environment:
       MONGO_INITDB_ROOT_USERNAME: librechat
       MONGO_INITDB_ROOT_PASSWORD: ${AI_CHAT_MONGO_PASSWORD:?AI_CHAT_MONGO_PASSWORD must be set}
