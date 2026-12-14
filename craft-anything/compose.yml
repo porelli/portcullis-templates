@@ -13,8 +13,8 @@ services:
     environment:
       CRAFT_APP: craft-anything
       CRAFT_REPO: storytold/craft-anything
-      CRAFT_VERSION: ${CRAFT_VERSION:-0.2.0}
-      CRAFT_SHA256: ${CRAFT_SHA256:-ebb32cafcb6cdf8942fe412ac3a3598586b5ed400739f44788e6adf966cb810b}
+      CRAFT_VERSION: ${CRAFT_VERSION:-0.7.0}
+      CRAFT_SHA256: ${CRAFT_SHA256:-3138e0beded43946368a98e5d270c4201b67fbc0a61f4312cd0782fba27e91c3}
     volumes:
       - craft-anything-site:/srv/craft
       - ./templates/craft-anything/fetch.sh:/craft-fetch.sh:ro
