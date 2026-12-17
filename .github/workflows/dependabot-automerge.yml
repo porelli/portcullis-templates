@@ -1,7 +1,8 @@
 name: Dependabot auto-merge
 
-# Merges green Dependabot patch / minor / digest-only PRs into main, labels
-# majors `major-update` (never merged), closes pre-releases, and opens or
+# Merges green Dependabot patch / minor / digest-only / major PRs into main
+# (AUTOMERGE_MAJORS), labels unknown-type and held updates `major-update`
+# (never merged), closes pre-releases, and opens or
 # updates one `update-failed` issue per app + version jump when CI is red
 # (closed when the PR merges, by this workflow or anyone: the sweep job).
 # Logic and rules: .github/automerge/automerge.sh (tests: test.sh there).
@@ -53,6 +54,12 @@ env:
   # Minors of these wait for a manual merge (patches still merge): AdGuard
   # Home 1.x may break things in a minor release (its v1.0.0 release notes).
   MANUAL_MINOR_DEPS: adguard/adguardhome
+  # Majors merge once every required workflow is green (database majors
+  # stay red without their databases: entry: db-major-guard in Lint).
+  AUTOMERGE_MAJORS: "true"
+  # Majors of these wait for a manual merge: AdGuard Home (see above) and
+  # Elasticsearch (Nextcloud's full-text search plugin must support it).
+  MANUAL_MAJOR_DEPS: adguard/adguardhome elasticsearch
 
 jobs:
   decide:

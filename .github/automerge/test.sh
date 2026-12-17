@@ -147,6 +147,10 @@ v0.9.5-omnibus v0.10.0-omnibus docker minor
 2.0 1.9 none unknown
 latest stable docker unknown
 0.30.0 0.31.0 none minor
+version-6.7.15 version-6.7.17 docker patch
+version-6.7.17 version-6.8.0 docker minor
+v1.2.0 1.3.0 docker minor
+version-6.7.15 release-6.7.17 docker unknown
 EOF
 for v in 3.16.0a1-alpine 3.16.0a1-alpine3.24 1.0.0-rc.1 18beta1 1.28rc1-alpine 1.0.0-dev v2.0.0-alpha.1 v1.2.4-0.20240101123456-abcdef123456; do
   bash "$SCRIPT" prerelease "$v" && ok "pre-release: $v" || bad "pre-release: $v"
@@ -319,6 +323,17 @@ LABELS='["major-update"]'; setup; decide; : > "$GH_LOG"; act pr
 not_logged "already labelled: no second comment" "comments"
 TEST=failure; setup; decide
 expect "red major: label + issue" '.action == "major" and .issue == "open"'
+
+echo "# AUTOMERGE_MAJORS=true: a green major merges, a red one reports, MANUAL_MAJOR_DEPS still holds"
+LABELS='[]'; TEST=success; setup
+OUT=$(AUTOMERGE_MAJORS=true RUN_ID=900 bash "$SCRIPT" decide 2>/dev/null)
+expect "green major merges" '.action == "merge" and .update_type == "major" and .issue == "close"'
+TEST=failure; setup
+OUT=$(AUTOMERGE_MAJORS=true RUN_ID=900 bash "$SCRIPT" decide 2>/dev/null)
+expect "red major: report + issue" '.action == "report" and .issue == "open"'
+TEST=success; setup
+OUT=$(AUTOMERGE_MAJORS=true MANUAL_MAJOR_DEPS=postgres RUN_ID=900 bash "$SCRIPT" decide 2>/dev/null)
+expect "MANUAL_MAJOR_DEPS: held" '.action == "major" and (.reason | test("manual merge"))'
 
 echo "# unknown update type -> treated as major"
 defaults

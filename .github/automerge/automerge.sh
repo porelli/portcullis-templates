@@ -39,10 +39,12 @@
 #     already on one (then it's left open like a major);
 #   - patch, minor and digest-only updates merge once EVERY required workflow
 #     succeeded on the head SHA (`gh pr merge --squash --match-head-commit`);
-#   - majors (and anything whose type can't be derived) are labelled
-#     `major-update` and left open;
+#   - majors merge the same way when the repo's workflow sets
+#     AUTOMERGE_MAJORS=true, else they are labelled `major-update` and left
+#     open; anything whose type can't be derived is always left open so;
 #   - so are minors of the dependencies named in MANUAL_MINOR_DEPS (a repo's
-#     workflow lists upstreams whose minors may break: AdGuard Home 1.x);
+#     workflow lists upstreams whose minors may break: AdGuard Home 1.x) and
+#     majors of those in MANUAL_MAJOR_DEPS;
 #   - red: the PR stays open and one issue per app + version jump (label
 #     `update-failed`) gets the failing jobs and run links;
 #   - a merge that fails although CI passed: only GitHub's "Base branch was
@@ -59,6 +61,8 @@
 #             MANUAL_MINOR_DEPS (optional; dependency names, space separated:
 #             their minor updates are left open like a major, their patches
 #             still merge)
+#             AUTOMERGE_MAJORS (optional, "true": green majors merge)
+#             MANUAL_MAJOR_DEPS (optional; like MANUAL_MINOR_DEPS, for majors)
 #   pr/issue/dispatch: DECISION (decide's JSON)
 #   dispatch: POST_MERGE_WORKFLOWS (lines "file.yml [input=value ...]"; the
 #             value {apps} becomes the PR's top-level dirs, the input is
@@ -82,15 +86,20 @@ def prerelease:
   test("(^|[^a-z])(alpha|beta|rc|dev|preview|pre|nightly|snapshot|canary|unstable|insiders)([^a-z]|$)"; "i")
   or test("[0-9](a|b|rc)[0-9]+([^a-z0-9]|$)"; "i")
   or test("[-.][0-9]{14}-[0-9a-f]{12}$");
-def ver: ltrimstr("v") | (capture("^(?<num>[0-9]+(?:\\.[0-9]+)*)(?<rest>.*)$") // null);
+# A letters-only tag prefix ("v", "version-", "release_") is kept apart so
+# the fireflyiii/core tag version-6.7.15 parses; classify wants the same prefix on
+# both sides ("v" and none count as the same).
+def ver: capture("^(?<pre>[A-Za-z]*[-_]?)(?<num>[0-9]+(?:\\.[0-9]+)*)(?<rest>.*)$") // null
+  | if . == null then null else .pre |= ltrimstr("v") end;
 # Update type of one from -> to jump. Digest-only = same tag (Dependabot then
 # shows the short digests); any change of the tag flavour (alpine -> bookworm)
-# or a downgrade = unknown.
+# or prefix, or a downgrade = unknown.
 def classify($from; $to; $docker):
   if $from == $to then (if $docker then "digest" else "unknown" end)
   elif $docker and ($from|test("^[0-9a-f]{7,64}$")) and ($to|test("^[0-9a-f]{7,64}$")) then "digest"
   else ($from|ver) as $f | ($to|ver) as $t
     | if $f == null or $t == null then "unknown"
+      elif $f.pre != $t.pre then "unknown"
       elif ($f.rest|gsub("[0-9.]";"")) != ($t.rest|gsub("[0-9.]";"")) then "unknown"
       else ($f.num|split(".")|map(tonumber)) as $a | ($t.num|split(".")|map(tonumber)) as $b
         | if $b[0] != $a[0] then (if $b[0] > $a[0] then "major" else "unknown" end)
@@ -284,10 +293,13 @@ decide() {
   local d
   d=$(jq -nc --argjson pr "$pr_json" --arg sha "$sha" --arg branch "$branch" --arg app "$app" \
     --argjson deps "$deps" --argjson ci "$ci" --argjson failures "$failures" \
-    --arg manual "${MANUAL_MINOR_DEPS:-}" "$JQ_LIB"'
+    --arg manual "${MANUAL_MINOR_DEPS:-}" --arg manual_major "${MANUAL_MAJOR_DEPS:-}" \
+    --arg majors "${AUTOMERGE_MAJORS:-false}" "$JQ_LIB"'
     ($deps | map(.type|rank) | max | unrank) as $type
     | ([$manual | splits("[ \n]+") | select(length > 0)]) as $manual
-    | [$deps[] | select(.type == "minor" and (.name as $n | $manual | index($n))) | .name] as $held
+    | ([$manual_major | splits("[ \n]+") | select(length > 0)]) as $manual_major
+    | [$deps[] | select((.type == "minor" and (.name as $n | $manual | index($n)))
+                        or (.type == "major" and (.name as $n | $manual_major | index($n)))) | .name] as $held
     | ($ci.status) as $st
     | ($deps | map("\(.name) \(.from // "?") → \(.to // "?")") | join(", ")) as $jump
     | {pr: $pr.number, sha: $sha, branch: $branch, title: $pr.title, url: $pr.html_url,
@@ -297,10 +309,10 @@ decide() {
     | if any($deps[]; .prerelease) then
         .action = "prerelease" | .issue = "none"
         | .reason = "pre-release (\([$deps[] | select(.prerelease) | .to] | join(", "))): closed, Portcullis tracks stable releases only"
-      elif ($type == "minor" and ($held | length) > 0) then
+      elif ($held | length) > 0 then
         .action = "major" | .issue = (if $st == "red" then "open" else "none" end)
-        | .reason = "minor update of \($held | join(", ")) (MANUAL_MINOR_DEPS: its minors wait for a manual merge): labelled `major-update`, left open; CI \($st)"
-      elif ($type | IN("major","unknown")) then
+        | .reason = "update of \($held | join(", ")) (MANUAL_MINOR_DEPS / MANUAL_MAJOR_DEPS: wait for a manual merge): labelled `major-update`, left open; CI \($st)"
+      elif $type == "unknown" or ($type == "major" and $majors != "true") then
         .action = "major" | .issue = (if $st == "red" then "open" else "none" end)
         | .reason = (if $type == "major" then "major update" else "update type unknown" end) + ": labelled `major-update`, left open; CI \($st)"
       elif $st == "green" then
@@ -377,7 +389,7 @@ Not merged automatically: $(field reason).
 
 $(field jump)
 
-Majors are never auto-merged (no upgrade-path checks yet): review the upstream release notes and the template's upgrade notes, then merge by hand once CI is green.
+Review the upstream release notes and the template's upgrade notes, then merge by hand once CI is green.
 EOF
       echo "Labelled #$pr $MAJOR_LABEL"
       ;;

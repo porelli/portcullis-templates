@@ -35,8 +35,10 @@
 #     needs the explicit ranges below).
 #
 # PRs are merged by .github/workflows/dependabot-automerge.yml once Lint and
-# Test Apps pass (patch, minor, digest-only); majors get `major-update` and
-# wait for a manual merge; red CI opens an `update-failed` issue.
+# Test Apps pass (patch, minor, digest-only, major); the workflow's
+# MANUAL_MINOR_DEPS / MANUAL_MAJOR_DEPS and unknown update types get
+# `major-update` and wait for a manual merge; red CI opens an
+# `update-failed` issue.
 version: 2
 updates:
   - package-ecosystem: docker-compose
