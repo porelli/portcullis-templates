@@ -34,15 +34,29 @@ APP_ID=firefox-sync-fxa
 COMPOSE=$(_find_compose "$APP_ID") || { fail "compose.yml not found for $APP_ID"; exit 1; }
 MANIFEST="$(dirname "$COMPOSE")/manifest.yaml"
 
-FXA_IMAGE=ghcr.io/porelli/firefox-sync:fxa-mono-v1.350.0@sha256:0ec0804fe9a021496faffd78d64ae90c014ee4fa1b0ed228451e84df30a77d73
-ADMIN_IMAGE=ghcr.io/porelli/firefox-sync:admin-a3227424a9c6@sha256:34ad815d983a740e838eb277c6e59b5a09246b9a6dfd508d830e5b3b91c42918
-SYNC_IMAGE=ghcr.io/porelli/firefox-sync:syncstorage-rs-postgres-0.25.2@sha256:524579d11501b6053b89a391f416d737e5e9fa9a9ac5c310c1a6240ace502604
-SYNC_INIT_IMAGE=ghcr.io/porelli/firefox-sync:syncstorage-rs-postgres-init-0.25.1-20261124T171959@sha256:a43d7e844d66fa6cc48d7de027038b3f9029bf46c8740cbb445a7b2cab96f8d8
-PAIRING_IMAGE=ghcr.io/porelli/firefox-sync:fxa-channelserver-1.6.0@sha256:cfc3319d79ba46bdc7b32922170bbfa5ea5eec3cb6549519ac0996309f320f74
-MYSQL_IMAGE=mysql:9.7.4@sha256:c9a3824e69ce61f18b2573ec26639904bd83e772e922439523729983d0d12330
-REDIS_IMAGE=redis:8.12.1-alpine@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434
-POSTGRES_IMAGE=postgres:19.0-alpine@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89
-NGINX_IMAGE=nginx:1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
+# Each image is read from compose.yml (one reference service per image), so
+# a Dependabot bump needs no edit here; it must be <repository>:<tag of the
+# expected flavour>@sha256:<digest>, and images_pinned below checks that
+# every service of the plan runs exactly its group's image (lockstep).
+pinned_image() { # VAR service repository tag-regex
+  local img
+  img=$(yq -r ".services[\"$2\"].image // \"\"" "$COMPOSE")
+  if [[ $img =~ ^$3:$4@sha256:[0-9a-f]{64}$ ]]; then
+    printf -v "$1" '%s' "$img"
+  else
+    fail "image_form: $2 runs '$img' (want $3:<$4>@sha256:<digest>)"
+    printf -v "$1" 'unpinned-%s' "$2"
+  fi
+}
+pinned_image FXA_IMAGE fxa-auth 'ghcr\.io/porelli/firefox-sync' 'fxa-mono-v[0-9]+\.[0-9]+\.[0-9]+'
+pinned_image ADMIN_IMAGE ffs-admin 'ghcr\.io/porelli/firefox-sync' 'admin-[0-9a-f]{12}'
+pinned_image SYNC_IMAGE firefox-sync-fxa 'ghcr\.io/porelli/firefox-sync' 'syncstorage-rs-postgres-[0-9]+\.[0-9]+\.[0-9]+'
+pinned_image SYNC_INIT_IMAGE firefox-sync-fxa-db-init 'ghcr\.io/porelli/firefox-sync' 'syncstorage-rs-postgres-init-[0-9.]+-[0-9]{8}T[0-9]{6}'
+pinned_image PAIRING_IMAGE fxa-pairing 'ghcr\.io/porelli/firefox-sync' 'fxa-channelserver-[0-9]+\.[0-9]+\.[0-9]+'
+pinned_image MYSQL_IMAGE fxa-db 'mysql' '[0-9]+\.[0-9]+\.[0-9]+'
+pinned_image REDIS_IMAGE fxa-redis 'redis' '[0-9]+\.[0-9]+\.[0-9]+-alpine'
+pinned_image POSTGRES_IMAGE firefox-sync-fxa-db 'postgres' '[0-9]+\.[0-9]+-alpine'
+pinned_image NGINX_IMAGE fxa-gate 'nginx' '[0-9]+\.[0-9]+\.[0-9]+-alpine'
 
 ENV() { yq -r ".services[\"$1\"].environment.$2 // \"<unset>\"" "$COMPOSE"; }
 DEP() { yq -r ".services[\"$1\"].depends_on[\"$2\"].condition // \"<none>\"" "$COMPOSE"; }
