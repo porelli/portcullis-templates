@@ -7,34 +7,56 @@ permissions:
 jobs:
   repro:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Certificates and NSS trust
+      - name: Certificates (wildcard server, client) and NSS trust
         run: |
           set -eu
           d="$RUNNER_TEMP/srv"; mkdir -p "$d"; cd "$d"
           openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 2 -subj "/CN=repro-ca"
-          openssl req -newkey rsa:2048 -nodes -keyout srv.key -out srv.csr -subj "/CN=localhost"
-          printf 'subjectAltName=DNS:localhost,IP:127.0.0.1\n' > ext.cnf
-          openssl x509 -req -in srv.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out srv.crt -days 2 -extfile ext.cnf
+          openssl req -newkey rsa:2048 -nodes -keyout srv.key -out srv.csr -subj "/CN=*.repro.test"
+          printf 'subjectAltName=DNS:*.repro.test\nextendedKeyUsage=serverAuth\n' > srv.cnf
+          openssl x509 -req -in srv.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out srv.crt -days 2 -extfile srv.cnf
+          openssl req -newkey rsa:2048 -nodes -keyout cli.key -out cli.csr -subj "/CN=repro-user"
+          printf 'extendedKeyUsage=clientAuth\n' > cli.cnf
+          openssl x509 -req -in cli.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out cli.crt -days 2 -extfile cli.cnf
+          openssl pkcs12 -export -inkey cli.key -in cli.crt -out cli.p12 -passout pass:
           sudo apt-get install -y -q libnss3-tools >/dev/null
           mkdir -p "$HOME/.pki/nssdb"
           certutil -d "sql:$HOME/.pki/nssdb" -N --empty-password
           certutil -d "sql:$HOME/.pki/nssdb" -A -t "C,," -n repro-ca -i ca.crt
-      - name: Repro matrix
+      - name: Server and browsers
+        run: |
+          set -eu
+          (cd .github/wsrepro && go run h2server.go "$RUNNER_TEMP/srv") > "$RUNNER_TEMP/server.log" 2>&1 &
+          python3 -m venv "$RUNNER_TEMP/pw"
+          "$RUNNER_TEMP/pw/bin/pip" -q install "playwright==1.66.0"
+          "$RUNNER_TEMP/pw/bin/playwright" install --with-deps chromium >/dev/null 2>&1
+          google-chrome --version
+          for i in $(seq 1 60); do grep -q listening "$RUNNER_TEMP/server.log" && break; sleep 2; done
+          cat "$RUNNER_TEMP/server.log"
+      - name: Phase A - no client certificate anywhere
         run: |
           set -u
-          python3 -I .github/wsrepro/server.py "$RUNNER_TEMP/srv" > "$RUNNER_TEMP/server.log" 2>&1 &
-          sleep 1
-          for v in 1.64.1 1.66.0; do
-            python3 -m venv "$RUNNER_TEMP/v$v"
-            "$RUNNER_TEMP/v$v/bin/pip" -q install "playwright==$v"
-            "$RUNNER_TEMP/v$v/bin/playwright" install --with-deps chromium chromium-headless-shell >/dev/null 2>&1
-            for m in shell chromium; do for t in nss ignore; do
-              "$RUNNER_TEMP/v$v/bin/python" -I .github/wsrepro/client.py "$m" "$t" 2>&1 | tail -1
-            done; done
+          for ch in chrome chromium; do for sc in same cross pooled; do
+            echo "##### A $ch $sc" | tee -a "$RUNNER_TEMP/server.log"
+            "$RUNNER_TEMP/pw/bin/python" -I .github/wsrepro/h2client.py "$ch" "$sc" 2>&1 | grep -E '^(RESULT|VERSION|Error)'
+          done; done
+      - name: Phase B - client certificate + AutoSelectCertificateForUrls
+        run: |
+          set -u
+          pk12util -d "sql:$HOME/.pki/nssdb" -i "$RUNNER_TEMP/srv/cli.p12" -W ''
+          pol='{"AutoSelectCertificateForUrls": ["{\"pattern\":\"[*.]repro.test\",\"filter\":{}}"]}'
+          for p in /etc/opt/chrome/policies/managed /etc/chromium/policies/managed /etc/opt/chrome_for_testing/policies/managed; do
+            sudo mkdir -p "$p"; printf '%s\n' "$pol" | sudo tee "$p/autoselect.json" >/dev/null
           done
-          echo "--- server"; cat "$RUNNER_TEMP/server.log"
+          for ch in chrome chromium; do for sc in same cross pooled; do
+            echo "##### B $ch $sc" | tee -a "$RUNNER_TEMP/server.log"
+            "$RUNNER_TEMP/pw/bin/python" -I .github/wsrepro/h2client.py "$ch" "$sc" 2>&1 | grep -E '^(RESULT|VERSION|Error)'
+          done; done
+      - name: Server log
+        if: always()
+        run: cat "$RUNNER_TEMP/server.log"
