@@ -76,6 +76,8 @@ jobs:
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
           BEFORE: ${{ github.event.before }}
           INPUT_PR: ${{ inputs.pr }}
           INPUT_REF: ${{ inputs.ref }}
@@ -87,7 +89,32 @@ jobs:
           case "$EVENT" in
             # Forks included: no secrets are involved. .core-ref comes from the
             # PR's base, never from the PR itself.
-            pull_request) base="$PR_BASE_SHA"; trusted_ref="$PR_BASE_SHA"; [ "$HEAD_REPO" = "$REPO" ] || echo "Fork PR #$PR_NUMBER from $HEAD_REPO" >> "$GITHUB_STEP_SUMMARY" ;;
+            pull_request)
+              base="$PR_BASE_SHA"; trusted_ref="$PR_BASE_SHA"; [ "$HEAD_REPO" = "$REPO" ] || echo "Fork PR #$PR_NUMBER from $HEAD_REPO" >> "$GITHUB_STEP_SUMMARY"
+              # A full re-run keeps the first attempt's github.sha (the PR
+              # merged into the base of that day). Test the PR merged into
+              # today's base instead, so a fix on main re-tests it
+              # (dependabot-automerge re-runs red PRs once per main commit).
+              # Same PR head, else fail; .core-ref from that base.
+              if [ "${RUN_ATTEMPT:-1}" -gt 1 ]; then
+                [[ "$PR_NUMBER" =~ ^[0-9]+$ ]] || { echo "::error::no PR number"; exit 1; }
+                for _ in 1 2 3 4 5 6 7 8 9 10; do
+                  pr_json=$(gh api "repos/$REPO/pulls/$PR_NUMBER")
+                  [ "$(jq -r '.mergeable // "null"' <<< "$pr_json")" = null ] || break
+                  sleep 6
+                done
+                [ "$(jq -r .head.sha <<< "$pr_json")" = "$PR_HEAD_SHA" ] || { echo "::error::PR head moved since this run started: push a new commit's run instead"; exit 1; }
+                [ "$(jq -r .mergeable <<< "$pr_json")" = true ] || { echo "::error::PR #$PR_NUMBER does not merge cleanly into its base"; exit 1; }
+                merge=$(jq -r .merge_commit_sha <<< "$pr_json")
+                [[ "$merge" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::no merge commit"; exit 1; }
+                parents=$(gh api "repos/$REPO/commits/$merge" --jq '[.parents[].sha] | join(" ")')
+                read -r p1 p2 rest <<< "$parents"
+                [ "${p2:-}" = "$PR_HEAD_SHA" ] && [ -z "${rest:-}" ] && [[ "$p1" =~ ^[0-9a-f]{40}$ ]] \
+                  || { echo "::error::merge commit $merge is not the PR head merged into its base ($parents)"; exit 1; }
+                checkout_ref="$merge" expect_sha="$merge" base="$p1" trusted_ref="$p1"
+                echo "Attempt $RUN_ATTEMPT: testing PR #$PR_NUMBER head $PR_HEAD_SHA merged into today's base $p1 ($merge)" | tee -a "$GITHUB_STEP_SUMMARY"
+              fi
+              ;;
             push) base="$BEFORE"; trusted_ref="$SHA" ;;
             workflow_dispatch)
               if [ -n "$INPUT_PR" ]; then

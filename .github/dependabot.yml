@@ -3,8 +3,9 @@
 # under the docker-compose entry (tests/validate.py checks this).
 #
 # Upgrade constraints (see each manifest's auth.notes):
-#   - database majors: PostgreSQL majors arrive as PRs (major-update, merged by
-#     hand) that the db-major-guard lint and the template's database upgrade
+#   - database majors: PostgreSQL majors arrive as PRs (red without their
+#     databases: entry, so a human completes and merges them) that the db-major-guard
+#     lint and the template's database upgrade
 #     test check (contract §13.19: bump databases: major, add the old one to
 #     upgrade_from); mysql and mariadb (plan 2: a new release series is a
 #     major), mongo and elasticsearch (plan 3) majors too; redis majors stay
@@ -14,8 +15,8 @@
 #   - Elasticsearch (Nextcloud's full-text search): a major empties and
 #     rebuilds the derived index (databases: method rebuild); accept one only
 #     after checking fulltextsearch_elasticsearch supports it;
-#   - one PR per week for every template's minor / patch updates (multi-image
-#     apps move in lockstep in it); majors arrive one by one;
+#   - one PR per dependency and template each week (multi-image apps move
+#     in lockstep in their own group); majors arrive one by one;
 #   - AI companions are images of their template's compose.yml, tracked
 #     with it (gitea: docker.gitea.com/gitea-mcp-server, grafana:
 #     grafana/mcp-grafana, nextcloud: ghcr.io/cbcoutinho/nextcloud-mcp-server);
@@ -97,33 +98,28 @@ updates:
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 30
     commit-message:
       prefix: "templates"
-    # One PR for every template's patch and minor updates; majors arrive as
-    # their own PRs (a dependency the group's patterns match but its
-    # update-types don't is updated alone), so a major never holds the
-    # auto-mergeable updates back. Multi-image apps (netbird, immich,
-    # guacamole, headscale) move in lockstep inside the group.
-    # Images whose tags the auto-merge can't classify (no plain version
-    # first: version-6.7.9, smb-20261104, smbd-only-a3.24-s4.23-r0,
-    # 2026-07-14c-ls332, a build hash after the version) stay out of the
-    # group: in it they'd make the whole week's PR "unknown" (left for a
-    # human); alone, only they wait. porelli/firefox-sync is the user's own
-    # upstream: merged by hand once its release lists the digest.
+    # One PR per dependency and template directory (no catch-all group: one
+    # broken app used to hold every template's weekly updates back, #200).
+    # Each PR tests only its app and auto-merges on its own. The multi-image
+    # apps move in lockstep in their own group (each group's patterns match
+    # one template's images only, so a group never spans two apps). An image
+    # whose tag the auto-merge can't classify only holds its own PR.
     groups:
-      templates-images:
+      netbird:
         update-types: ["minor", "patch"]
-        patterns: ["*"]
-        exclude-patterns:
-          - "fireflyiii/core"
-          - "*servercontainers/samba"
-          - "linuxserver/dokuwiki"
-          - "plexinc/pms-docker"
-          - "*porelli/firefox-sync"
-          # Its minors wait for a manual merge (MANUAL_MINOR_DEPS in
-          # dependabot-automerge.yml): alone, so they never hold the group.
-          - "adguard/adguardhome"
+        patterns: ["netbirdio/management", "netbirdio/signal"]
+      immich:
+        update-types: ["minor", "patch"]
+        patterns: ["*immich-app/immich-server", "*immich-app/immich-machine-learning"]
+      guacamole:
+        update-types: ["minor", "patch"]
+        patterns: ["guacamole/guacamole", "guacamole/guacd"]
+      headscale:
+        update-types: ["minor", "patch"]
+        patterns: ["headscale/headscale", "*tale/headplane"]
     ignore:
       # postgres (plan 1), mysql and mariadb (plan 2) majors are no longer
       # ignored (database upgrades); mongo and elasticsearch (plan 3) too.
@@ -270,7 +266,10 @@ updates:
       # installed: real Chrome 158 users hit it on websocket apps behind
       # `default`-tier hosts. No core TLS change avoids it without breaking
       # certificate sign-in on those hosts or the shared `default` name
-      # (WebKit's 421s); upstream Chromium report drafted. Re-check on the
-      # next release.
+      # (WebKit's 421s); upstream Chromium report drafted. Playwright 1.66
+      # (Chromium 160, #197, run 49311173347) fails the same way: every
+      # wss://home.<domain>/api/websocket "opening handshake was canceled"
+      # before reaching Traefik. Held from 1.65 on until a release passes
+      # Home Assistant's sign-in e2e (follow-up: re-check, then narrow).
       - dependency-name: "playwright"
-        versions: [">= 1.65, < 1.66"]
+        versions: [">= 1.65"]
