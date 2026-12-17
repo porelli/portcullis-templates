@@ -266,10 +266,19 @@ updates:
       # installed: real Chrome 158 users hit it on websocket apps behind
       # `default`-tier hosts. No core TLS change avoids it without breaking
       # certificate sign-in on those hosts or the shared `default` name
-      # (WebKit's 421s); upstream Chromium report drafted. Playwright 1.66
-      # (Chromium 160, #197, run 49311173347) fails the same way: every
-      # wss://home.<domain>/api/websocket "opening handshake was canceled"
-      # before reaching Traefik. Held from 1.65 on until a release passes
-      # Home Assistant's sign-in e2e (follow-up: re-check, then narrow).
+      # (WebKit's 421s). Playwright 1.66 (Chromium 160, #197, run
+      # 49311173347) fails the same way: every wss://home.<domain>/api/websocket
+      # "opening handshake was canceled" before reaching Traefik.
+      # NOT a Chromium regression (2026-12-17): net/websockets/
+      # websocket_stream.cc OnCertificateRequested is `request->Cancel()` in
+      # 140, 150, 152, 155 and again from 158 ("WebSockets are sub-resources:
+      # they should not pop up UI"); only 156 continued without a
+      # certificate, and Playwright 1.64.1 happens to bundle 156. The trigger
+      # is ours: Chrome carries an app host's page on another *.<domain>
+      # HTTP/2 connection (one wildcard certificate, one IP), so the app's
+      # websocket makes the first TLS handshake to that host, gets the
+      # optional certificate request with no remembered choice, and is
+      # cancelled. A later release won't fix it: the hold stays until the
+      # Portcullis side does (no upstream report).
       - dependency-name: "playwright"
         versions: [">= 1.65"]
