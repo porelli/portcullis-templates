@@ -30,6 +30,10 @@ jobs:
           mkdir -p "$HOME/.pki/nssdb"
           certutil -d "sql:$HOME/.pki/nssdb" -N --empty-password
           certutil -d "sql:$HOME/.pki/nssdb" -A -t "C,," -n repro-ca -i ca.crt
+          ff="$RUNNER_TEMP/ffprofile"; mkdir -p "$ff"
+          certutil -d "sql:$ff" -N --empty-password
+          certutil -d "sql:$ff" -A -t "C,," -n repro-ca -i ca.crt
+          echo "FF_PROFILE=$ff" >> "$GITHUB_ENV"
       - name: Backend, Traefik v3.8.1, browsers
         run: |
           set -eu
@@ -54,24 +58,25 @@ jobs:
         run: |
           set -u
           run() { # phase browser proto scenario
-            t=$(date -u +%Y-%m-%dT%H:%M:%S)
             echo "##### $1 $2 $3 $4" | tee -a "$RUNNER_TEMP/backend.log"
-            "$RUNNER_TEMP/pw/bin/python" -I .github/wsrepro/client2.py "$2" "$3" "$4" 2>&1 | grep -E '^(RESULT|VERSION)|Error' | head -6
-            docker logs --since "$t" tr 2>&1 | grep -oE '"(DownstreamStatus|RequestHost|RequestProtocol|RequestPath|TLSClientSubject)":[^,}]*' | paste -sd' ' | sed 's/"RequestHost"/\n  TRAEFIK "RequestHost"/g' | grep TRAEFIK | head -20
-            docker logs --since "$t" tr 2>&1 | grep -iE 'misdirected|snicheck|421' | cut -c1-240 | head -5
+            t=$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)
+            "$RUNNER_TEMP/pw/bin/python" -I .github/wsrepro/client2.py "$2" "$3" "$4" 2>&1 | grep -E '^(RESULT|VERSION|WARMED)|Error' | head -6
+            sleep 1
+            docker logs --since "$t" tr 2>&1 | grep '^{' | jq -rc 'select(.RequestHost) | "  TRAEFIK \(.RequestProtocol) \(.RequestHost)\(.RequestPath) -> \(.DownstreamStatus) cert=\(.TLSClientSubject // "-")"' | head -24
           }
           S="same cross pooled to-public from-public to-protected"
           echo "=========== PHASE A: no client certificate"
-          for c in "chrome h2" "chrome h3" "chromium h2" "chromium h3" "firefox h2" "firefox h3" "webkit h2"; do
+          for c in "chrome h2" "chrome h3" "chrome h3alt" "chromium h2" "chromium h3alt" "firefox h2" "firefox h3" "firefox h3alt" "webkit h2"; do
             for s in $S; do run A $c $s; done
           done
-          echo "=========== PHASE B: client certificate in NSS + AutoSelectCertificateForUrls (Chrome/Chromium)"
+          echo "=========== PHASE B: client certificate + automatic selection (Chrome policy, Firefox pref)"
           pk12util -d "sql:$HOME/.pki/nssdb" -i "$RUNNER_TEMP/srv/cli.p12" -W ''
+          pk12util -d "sql:$FF_PROFILE" -i "$RUNNER_TEMP/srv/cli.p12" -W ''
           pol='{"AutoSelectCertificateForUrls": ["{\"pattern\":\"[*.]repro.test\",\"filter\":{}}"]}'
           for p in /etc/opt/chrome/policies/managed /etc/chromium/policies/managed /etc/opt/chrome_for_testing/policies/managed; do
             sudo mkdir -p "$p"; printf '%s\n' "$pol" | sudo tee "$p/autoselect.json" >/dev/null
           done
-          for c in "chrome h2" "chrome h3" "chromium h2" "chromium h3"; do
+          for c in "chrome h2" "chrome h3" "chrome h3alt" "chromium h3alt" "firefox h2" "firefox h3alt"; do
             for s in $S; do run B $c $s; done
           done
       - name: Backend log
