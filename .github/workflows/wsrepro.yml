@@ -1,0 +1,40 @@
+name: DIAGNOSTIC wsrepro (not for main)
+on:
+  push:
+    branches: [diag/ha-playwright]
+permissions:
+  contents: read
+jobs:
+  repro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Certificates and NSS trust
+        run: |
+          set -eu
+          d="$RUNNER_TEMP/srv"; mkdir -p "$d"; cd "$d"
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 2 -subj "/CN=repro-ca"
+          openssl req -newkey rsa:2048 -nodes -keyout srv.key -out srv.csr -subj "/CN=localhost"
+          printf 'subjectAltName=DNS:localhost,IP:127.0.0.1\n' > ext.cnf
+          openssl x509 -req -in srv.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out srv.crt -days 2 -extfile ext.cnf
+          sudo apt-get install -y -q libnss3-tools >/dev/null
+          mkdir -p "$HOME/.pki/nssdb"
+          certutil -d "sql:$HOME/.pki/nssdb" -N --empty-password
+          certutil -d "sql:$HOME/.pki/nssdb" -A -t "C,," -n repro-ca -i ca.crt
+      - name: Repro matrix
+        run: |
+          set -u
+          python3 -I .github/wsrepro/server.py "$RUNNER_TEMP/srv" > "$RUNNER_TEMP/server.log" 2>&1 &
+          sleep 1
+          for v in 1.64.1 1.66.0; do
+            python3 -m venv "$RUNNER_TEMP/v$v"
+            "$RUNNER_TEMP/v$v/bin/pip" -q install "playwright==$v"
+            "$RUNNER_TEMP/v$v/bin/playwright" install --with-deps chromium chromium-headless-shell >/dev/null 2>&1
+            for m in shell chromium; do for t in nss ignore; do
+              "$RUNNER_TEMP/v$v/bin/python" -I .github/wsrepro/client.py "$m" "$t" 2>&1 | tail -1
+            done; done
+          done
+          echo "--- server"; cat "$RUNNER_TEMP/server.log"
