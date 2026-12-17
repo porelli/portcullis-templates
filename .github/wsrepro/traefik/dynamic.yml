@@ -1,0 +1,67 @@
+# DIAGNOSTIC (not for main): core's TLS tiers (traefik/dynamic/tls.yml shape)
+# behind one wildcard certificate: a, b = default (optional client
+# certificate), p = public (none), r = protected (required).
+tls:
+  stores:
+    default:
+      defaultCertificate:
+        certFile: /certs/srv.crt
+        keyFile: /certs/srv.key
+  certificates:
+    - certFile: /certs/srv.crt
+      keyFile: /certs/srv.key
+  options:
+    default:
+      minVersion: VersionTLS12
+      sniStrict: false
+      clientAuth:
+        caFiles: [/certs/ca.crt]
+        clientAuthType: VerifyClientCertIfGiven
+    public:
+      minVersion: VersionTLS12
+      sniStrict: false
+    protected:
+      minVersion: VersionTLS12
+      sniStrict: false
+      clientAuth:
+        caFiles: [/certs/ca.crt]
+        clientAuthType: RequireAndVerifyClientCert
+http:
+  middlewares:
+    cert:
+      passTLSClientCert:
+        info:
+          subject:
+            commonName: true
+  services:
+    be:
+      loadBalancer:
+        servers:
+          - url: http://host.docker.internal:8080
+  routers:
+    a:
+      rule: Host(`a.repro.test`)
+      entryPoints: [websecure]
+      middlewares: [cert]
+      service: be
+      tls: {}
+    b:
+      rule: Host(`b.repro.test`)
+      entryPoints: [websecure]
+      middlewares: [cert]
+      service: be
+      tls: {}
+    p:
+      rule: Host(`p.repro.test`)
+      entryPoints: [websecure]
+      middlewares: [cert]
+      service: be
+      tls:
+        options: public
+    r:
+      rule: Host(`r.repro.test`)
+      entryPoints: [websecure]
+      middlewares: [cert]
+      service: be
+      tls:
+        options: protected

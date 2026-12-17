@@ -1,0 +1,13 @@
+# DIAGNOSTIC (not for main): one websecure entrypoint, HTTP/2 + HTTP/3.
+entryPoints:
+  websecure:
+    address: ":8443"
+    http3:
+      advertisedPort: 8443
+providers:
+  file:
+    filename: /etc/traefik/dynamic.yml
+log:
+  level: DEBUG
+accessLog:
+  format: json

@@ -7,12 +7,12 @@ permissions:
 jobs:
   repro:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Certificates (wildcard server, client) and NSS trust
+      - name: Certificates, hosts and NSS trust
         run: |
           set -eu
           d="$RUNNER_TEMP/srv"; mkdir -p "$d"; cd "$d"
@@ -24,39 +24,56 @@ jobs:
           printf 'extendedKeyUsage=clientAuth\n' > cli.cnf
           openssl x509 -req -in cli.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out cli.crt -days 2 -extfile cli.cnf
           openssl pkcs12 -export -inkey cli.key -in cli.crt -out cli.p12 -passout pass:
+          chmod 0644 ./*
+          for h in a b p r; do echo "127.0.0.1 $h.repro.test" | sudo tee -a /etc/hosts >/dev/null; done
           sudo apt-get install -y -q libnss3-tools >/dev/null
           mkdir -p "$HOME/.pki/nssdb"
           certutil -d "sql:$HOME/.pki/nssdb" -N --empty-password
           certutil -d "sql:$HOME/.pki/nssdb" -A -t "C,," -n repro-ca -i ca.crt
-      - name: Server and browsers
+      - name: Backend, Traefik v3.8.1, browsers
         run: |
           set -eu
-          (cd .github/wsrepro && go run h2server.go "$RUNNER_TEMP/srv") > "$RUNNER_TEMP/server.log" 2>&1 &
+          (cd .github/wsrepro && go run backend.go) > "$RUNNER_TEMP/backend.log" 2>&1 &
+          docker run -d --name tr -p 127.0.0.1:8443:8443/tcp -p 127.0.0.1:8443:8443/udp \
+            --add-host host.docker.internal:host-gateway \
+            -v "$GITHUB_WORKSPACE/.github/wsrepro/traefik:/etc/traefik:ro" -v "$RUNNER_TEMP/srv:/certs:ro" \
+            traefik:v3.8.1 --configFile=/etc/traefik/static.yml >/dev/null
           python3 -m venv "$RUNNER_TEMP/pw"
           "$RUNNER_TEMP/pw/bin/pip" -q install "playwright==1.66.0"
-          "$RUNNER_TEMP/pw/bin/playwright" install --with-deps chromium >/dev/null 2>&1
+          "$RUNNER_TEMP/pw/bin/playwright" install --with-deps chromium firefox webkit >/dev/null 2>&1
           google-chrome --version
-          for i in $(seq 1 60); do grep -q listening "$RUNNER_TEMP/server.log" && break; sleep 2; done
-          cat "$RUNNER_TEMP/server.log"
-      - name: Phase A - no client certificate anywhere
+          for i in $(seq 1 30); do curl -s -o /dev/null --cacert "$RUNNER_TEMP/srv/ca.crt" https://a.repro.test:8443/ && break; sleep 2; done
+          echo "--- curl checks (status for SNI a with each Host)"
+          for h in a b p r; do
+            printf '%s: ' "$h"; curl -s -o /dev/null -w '%{http_code}\n' --cacert "$RUNNER_TEMP/srv/ca.crt" -H "Host: $h.repro.test:8443" https://a.repro.test:8443/ || echo fail
+          done
+          printf 'r with its own SNI, no cert: '; curl -s -o /dev/null -w '%{http_code}\n' --cacert "$RUNNER_TEMP/srv/ca.crt" https://r.repro.test:8443/ || echo "refused (expected)"
+          printf 'r with a cert: '; curl -s -o /dev/null -w '%{http_code}\n' --cacert "$RUNNER_TEMP/srv/ca.crt" --cert "$RUNNER_TEMP/srv/cli.crt" --key "$RUNNER_TEMP/srv/cli.key" https://r.repro.test:8443/ || echo fail
+          curl -sI --cacert "$RUNNER_TEMP/srv/ca.crt" https://a.repro.test:8443/ | grep -i alt-svc || echo "no alt-svc"
+      - name: Run the matrix
         run: |
           set -u
-          for ch in chrome chromium; do for sc in same cross pooled; do
-            echo "##### A $ch $sc" | tee -a "$RUNNER_TEMP/server.log"
-            "$RUNNER_TEMP/pw/bin/python" -I .github/wsrepro/h2client.py "$ch" "$sc" 2>&1 | grep -E '^(RESULT|VERSION|Error)'
-          done; done
-      - name: Phase B - client certificate + AutoSelectCertificateForUrls
-        run: |
-          set -u
+          run() { # phase browser proto scenario
+            t=$(date -u +%Y-%m-%dT%H:%M:%S)
+            echo "##### $1 $2 $3 $4" | tee -a "$RUNNER_TEMP/backend.log"
+            "$RUNNER_TEMP/pw/bin/python" -I .github/wsrepro/client2.py "$2" "$3" "$4" 2>&1 | grep -E '^(RESULT|VERSION)|Error' | head -6
+            docker logs --since "$t" tr 2>&1 | grep -oE '"(DownstreamStatus|RequestHost|RequestProtocol|RequestPath|TLSClientSubject)":[^,}]*' | paste -sd' ' | sed 's/"RequestHost"/\n  TRAEFIK "RequestHost"/g' | grep TRAEFIK | head -20
+            docker logs --since "$t" tr 2>&1 | grep -iE 'misdirected|snicheck|421' | cut -c1-240 | head -5
+          }
+          S="same cross pooled to-public from-public to-protected"
+          echo "=========== PHASE A: no client certificate"
+          for c in "chrome h2" "chrome h3" "chromium h2" "chromium h3" "firefox h2" "firefox h3" "webkit h2"; do
+            for s in $S; do run A $c $s; done
+          done
+          echo "=========== PHASE B: client certificate in NSS + AutoSelectCertificateForUrls (Chrome/Chromium)"
           pk12util -d "sql:$HOME/.pki/nssdb" -i "$RUNNER_TEMP/srv/cli.p12" -W ''
           pol='{"AutoSelectCertificateForUrls": ["{\"pattern\":\"[*.]repro.test\",\"filter\":{}}"]}'
           for p in /etc/opt/chrome/policies/managed /etc/chromium/policies/managed /etc/opt/chrome_for_testing/policies/managed; do
             sudo mkdir -p "$p"; printf '%s\n' "$pol" | sudo tee "$p/autoselect.json" >/dev/null
           done
-          for ch in chrome chromium; do for sc in same cross pooled; do
-            echo "##### B $ch $sc" | tee -a "$RUNNER_TEMP/server.log"
-            "$RUNNER_TEMP/pw/bin/python" -I .github/wsrepro/h2client.py "$ch" "$sc" 2>&1 | grep -E '^(RESULT|VERSION|Error)'
-          done; done
-      - name: Server log
+          for c in "chrome h2" "chrome h3" "chromium h2" "chromium h3"; do
+            for s in $S; do run B $c $s; done
+          done
+      - name: Backend log
         if: always()
-        run: cat "$RUNNER_TEMP/server.log"
+        run: cat "$RUNNER_TEMP/backend.log"
