@@ -1414,7 +1414,11 @@ def main() -> int:
         return summary()
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(args=["--disable-features=WebAuthenticationConditionalUI"])
+        # DIAGNOSTIC (not for main): Chromium's net log, to see why a
+        # WebSocket handshake is canceled.
+        os.makedirs(ART, exist_ok=True)
+        browser = pw.chromium.launch(args=["--disable-features=WebAuthenticationConditionalUI",
+                                           "--log-net-log=" + os.path.join(ART, "netlog.json"), "--net-log-capture-mode=Everything"])
         warm_up(browser)
         pause = int(SIGNIN.get("pause_between_users", 0))
         for i, role in enumerate(ROLES):
