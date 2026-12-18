@@ -48,3 +48,7 @@ dns:
 
 log:
   level: info
+
+# Never ask GitHub for newer releases: no outbound call from the server, and
+# no "updated version" notice mixed into CLI output (Dependabot moves the pin).
+disable_check_updates: true
