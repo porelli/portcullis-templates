@@ -13,8 +13,8 @@ services:
     environment:
       CRAFT_APP: cadcraft
       CRAFT_REPO: storytold/cadcraft
-      CRAFT_VERSION: ${CRAFT_VERSION:-0.16.0}
-      CRAFT_SHA256: ${CRAFT_SHA256:-db60c0b9f3b186b6ded1d293d350663a72f301295ff682f71eb2866788ae078a}
+      CRAFT_VERSION: ${CRAFT_VERSION:-0.22.1}
+      CRAFT_SHA256: ${CRAFT_SHA256:-822b417c3f4b176cdff55dbd35748d801ac70863cdfaf99ae61c6c3df490267c}
     volumes:
       - cadcraft-site:/srv/craft
       - ./templates/cadcraft/fetch.sh:/craft-fetch.sh:ro
