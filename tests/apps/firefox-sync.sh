@@ -539,7 +539,11 @@ ADMIN_PREFIXES=$(yq -o=json '.auth.admin_paths' "$MANIFEST")
 _policy_base "$VER" | jq --arg h "$ADMIN_HOST" --arg g "$ADMIN_GROUP_M" --argjson p "$ADMIN_PREFIXES" \
   '.path_groups = {($h): ($p | map({prefix: ., group: $g}))}' | _hub_data_write
 gate_probe() {  # $1 user, $2 groups, $3 path: group-gate's answer to forward-auth
-  docker exec -i portcullis-group-gate-1 python3 - "$ADMIN_HOST" "$@" <<'PY'
+  # The runner's python3 in group-gate's network namespace (its Rust image
+  # has no interpreter or shell).
+  local pid
+  pid=$(docker inspect -f '{{.State.Pid}}' portcullis-group-gate-1) || return 1
+  sudo nsenter --net="/proc/$pid/ns/net" python3 - "$ADMIN_HOST" "$@" <<'PY'
 import base64, json, sys, urllib.error, urllib.request
 host, user, groups, path = sys.argv[1:5]
 b64 = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).rstrip(b"=").decode()

@@ -714,14 +714,14 @@ public_published_entries() {
 }
 
 # policy_version: the policy-file version core's group-gate serves
-# (POLICY_VERSION in core's group-gate/group-gate.py; any other version is
-# denied, fail closed), like tests/e2e/app_signin.py. Version 5 keys the
-# maps by full hostname, earlier ones by subdomain.
+# (`pub const POLICY_VERSION: u32 = N;` in core's Rust gate,
+# group-gate/src/policy.rs; any other version is denied, fail closed), like
+# tests/e2e/app_signin.py. Version 5 keys the maps by full hostname, earlier
+# ones by subdomain.
 policy_version() {
-  local v
-  v=$(sed -n 's/^POLICY_VERSION[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' \
-    "$PROJECT_DIR/group-gate/group-gate.py" 2>/dev/null | head -1)
-  [ -n "$v" ] || { fail "cannot read POLICY_VERSION from $PROJECT_DIR/group-gate/group-gate.py"; return 1; }
+  local v src="$PROJECT_DIR/group-gate/src/policy.rs"
+  v=$(sed -n 's/^pub const POLICY_VERSION: u32 = \([0-9][0-9]*\);.*/\1/p' "$src" 2>/dev/null | head -1)
+  [ -n "$v" ] || { fail "cannot read POLICY_VERSION from $src"; return 1; }
   echo "$v"
 }
 
@@ -783,16 +783,17 @@ clear_public_policy() {
 }
 
 # Write stdin as a file into core's hub_data volume (atomically), using the
-# image group-gate already runs (no extra pull).
+# image core's postgres already runs (no extra pull; Alpine, so it has a
+# shell — group-gate's Rust image has none).
 # Usage: _hub_data_write [filename]
 #   filename defaults to group-gate-policy.json
 _hub_data_write() {
   local cid image filename
   filename="${1:-group-gate-policy.json}"
-  cid=$(docker ps -q --filter label=com.docker.compose.project=portcullis --filter label=com.docker.compose.service=group-gate | head -1)
-  [ -n "$cid" ] || { fail "group-gate is not running"; return 1; }
+  cid=$(docker ps -q --filter label=com.docker.compose.project=portcullis --filter label=com.docker.compose.service=postgres | head -1)
+  [ -n "$cid" ] || { fail "postgres is not running"; return 1; }
   image=$(docker inspect -f '{{.Config.Image}}' "$cid")
-  docker run --rm -i --user 0 --entrypoint sh -v portcullis_hub_data:/d "$image" \
+  docker run --rm -i --network none --user 0 --entrypoint sh -v portcullis_hub_data:/d "$image" \
     -c "cat > /d/.tmp.\$\$ && chmod 644 /d/.tmp.\$\$ && mv /d/.tmp.\$\$ /d/$filename"
 }
 
