@@ -8674,7 +8674,7 @@ def check_databases(t: Template, services: Dict[str, Any], r: Report) -> None:
 # FixedBy, ValidateUpdates) with the same texts; shared vectors
 # tests/updates_vectors.json = Hub internal/templates/testdata/updates_vectors.json.
 
-_UPD_TAG_RE = re.compile(r"^v?([0-9]+(?:\.[0-9]+)*)(.*)$")
+_UPD_TAG_RE = re.compile(r"^([a-zA-Z]+[-_])?v?([0-9]+(?:\.[0-9]+)*)(.*)$")
 _UPD_VERSION_RE = re.compile(r"^v?[0-9]+(?:\.[0-9]+)*$")
 _UPD_NUMS_RE = re.compile(r"[0-9.]+")
 _UPD_ADVISORY_RE = re.compile(r"^(GHSA(-[23456789cfghjmpqrvwx]{4}){3}|CVE-[0-9]{4}-[0-9]{4,7})$")
@@ -8703,17 +8703,18 @@ def parse_image_ref(ref: str) -> Tuple[str, str, str]:
     return repo, tag, digest
 
 
-def _tag_version(tag: str) -> Optional[Tuple[List[int], str, str]]:
+def _tag_version(tag: str) -> Optional[Tuple[str, List[int], str, str]]:
     m = _UPD_TAG_RE.match(tag)
     if not m:
         return None
+    prefix = m.group(1) or ""
     nums = []
-    for p in m.group(1).split("."):
+    for p in m.group(2).split("."):
         if len(p) > 9:
             return None
         nums.append(int(p))
-    rest = m.group(2)
-    return nums, _UPD_NUMS_RE.sub("", rest), ",".join(_UPD_NUMS_RE.findall(rest))
+    rest = m.group(3)
+    return prefix, nums, _UPD_NUMS_RE.sub("", rest), ",".join(_UPD_NUMS_RE.findall(rest))
 
 
 def _num_at(n: List[int], i: int) -> int:
@@ -8741,19 +8742,19 @@ def classify_image(frm: str, to: str) -> str:
     if ta == tb:
         return "none" if da == db else "patch"
     va, vb = _tag_version(ta), _tag_version(tb)
-    if va is None or vb is None or va[1] != vb[1]:
+    if va is None or vb is None or va[0] != vb[0] or va[2] != vb[2]:
         return "major"
-    for i in range(max(len(va[0]), len(vb[0]))):
-        if _num_at(va[0], i) == _num_at(vb[0], i):
+    for i in range(max(len(va[1]), len(vb[1]))):
+        if _num_at(va[1], i) == _num_at(vb[1], i):
             continue
         if i == 0:
             return "major"
-        if i == 1 and _num_at(va[0], 0) == 0:
+        if i == 1 and _num_at(va[1], 0) == 0:
             return "major"
         if i == 1:
             return "minor"
         return "patch"
-    if va[2] != vb[2]:
+    if va[3] != vb[3]:
         return "minor"
     return "patch"
 
@@ -8766,7 +8767,10 @@ def fixed_by(fixed_in: str, frm: str, to: str) -> bool:
     va, vb = _tag_version(parse_image_ref(frm)[1]), _tag_version(parse_image_ref(to)[1])
     if fv is None or va is None or vb is None:
         return False
-    return _cmp_nums(va[0], fv[0]) < 0 <= _cmp_nums(vb[0], fv[0])
+    # When tags have different prefixes, fail safe (never call it fixed).
+    if va[0] != vb[0]:
+        return False
+    return _cmp_nums(va[1], fv[1]) < 0 <= _cmp_nums(vb[1], fv[1])
 
 
 def updates_errors(manifest: Dict[str, Any], compose: Dict[str, Any]) -> List[str]:
