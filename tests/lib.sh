@@ -714,14 +714,14 @@ public_published_entries() {
 }
 
 # policy_version: the policy-file version core's group-gate serves
-# (POLICY_VERSION in core's group-gate/group-gate.py; any other version is
-# denied, fail closed), like tests/e2e/app_signin.py. Version 5 keys the
-# maps by full hostname, earlier ones by subdomain.
+# (`pub const POLICY_VERSION: u32 = N;` in core's Rust gate,
+# group-gate/src/policy.rs; any other version is denied, fail closed), like
+# tests/e2e/app_signin.py. Version 5 keys the maps by full hostname, earlier
+# ones by subdomain.
 policy_version() {
-  local v
-  v=$(sed -n 's/^POLICY_VERSION[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' \
-    "$PROJECT_DIR/group-gate/group-gate.py" 2>/dev/null | head -1)
-  [ -n "$v" ] || { fail "cannot read POLICY_VERSION from $PROJECT_DIR/group-gate/group-gate.py"; return 1; }
+  local v src="$PROJECT_DIR/group-gate/src/policy.rs"
+  v=$(sed -n 's/^pub const POLICY_VERSION: u32 = \([0-9][0-9]*\);.*/\1/p' "$src" 2>/dev/null | head -1)
+  [ -n "$v" ] || { fail "cannot read POLICY_VERSION from $src"; return 1; }
   echo "$v"
 }
 
