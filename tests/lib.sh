@@ -783,16 +783,17 @@ clear_public_policy() {
 }
 
 # Write stdin as a file into core's hub_data volume (atomically), using the
-# image group-gate already runs (no extra pull).
+# image core's postgres already runs (no extra pull; Alpine, so it has a
+# shell — group-gate's Rust image has none).
 # Usage: _hub_data_write [filename]
 #   filename defaults to group-gate-policy.json
 _hub_data_write() {
   local cid image filename
   filename="${1:-group-gate-policy.json}"
-  cid=$(docker ps -q --filter label=com.docker.compose.project=portcullis --filter label=com.docker.compose.service=group-gate | head -1)
-  [ -n "$cid" ] || { fail "group-gate is not running"; return 1; }
+  cid=$(docker ps -q --filter label=com.docker.compose.project=portcullis --filter label=com.docker.compose.service=postgres | head -1)
+  [ -n "$cid" ] || { fail "postgres is not running"; return 1; }
   image=$(docker inspect -f '{{.Config.Image}}' "$cid")
-  docker run --rm -i --user 0 --entrypoint sh -v portcullis_hub_data:/d "$image" \
+  docker run --rm -i --network none --user 0 --entrypoint sh -v portcullis_hub_data:/d "$image" \
     -c "cat > /d/.tmp.\$\$ && chmod 644 /d/.tmp.\$\$ && mv /d/.tmp.\$\$ /d/$filename"
 }
 
