@@ -76,6 +76,7 @@ jobs:
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
           BEFORE: ${{ github.event.before }}
@@ -113,6 +114,35 @@ jobs:
                   || { echo "::error::merge commit $merge is not the PR head merged into its base ($parents)"; exit 1; }
                 checkout_ref="$merge" expect_sha="$merge" base="$p1" trusted_ref="$p1"
                 echo "Attempt $RUN_ATTEMPT: testing PR #$PR_NUMBER head $PR_HEAD_SHA merged into today's base $p1 ($merge)" | tee -a "$GITHUB_STEP_SUMMARY"
+              else
+                # Attempt 1 tests github.sha, GitHub's merge of the PR head
+                # into the base as of the event. pull_request.base.sha can be
+                # older (a closed and reopened PR keeps its first base), and
+                # diffing against it would pull every main commit since into
+                # "changed" (all apps re-tested). Diff and read .core-ref
+                # against the merge's first parent when the merge is exactly
+                # (X, PR head) and X is on the base branch (X = its tip or an
+                # ancestor of it, by the compare API: nothing the PR author
+                # pushes can be X); else keep base.sha (tests more, never
+                # less). A push to an open PR (base.sha current) gets X =
+                # base.sha: same as before.
+                p1="" p2="" rest=""
+                parents=$(gh api "repos/$REPO/commits/$SHA" --jq '[.parents[].sha] | join(" ")' 2>/dev/null) || parents=""
+                read -r p1 p2 rest <<< "$parents"
+                if [ "$p1" = "$PR_BASE_SHA" ] && [ "$p2" = "$PR_HEAD_SHA" ] && [ -z "$rest" ]; then
+                  :  # base.sha is current
+                elif [ "$p2" = "$PR_HEAD_SHA" ] && [ -z "$rest" ] && [[ "$p1" =~ ^[0-9a-f]{40}$ ]] \
+                    && [[ "$PR_BASE_REF" =~ ^[A-Za-z0-9._/-]+$ ]] && [[ "$PR_BASE_REF" != *..* ]]; then
+                  # status of compare X...<base branch>: identical = X is the
+                  # tip, ahead = the branch is ahead of X (X an ancestor).
+                  st=$(gh api "repos/$REPO/compare/$p1...refs/heads/$PR_BASE_REF" --jq .status 2>/dev/null) || st="error"
+                  if [ "$st" = identical ] || [ "$st" = ahead ]; then
+                    echo "PR #$PR_NUMBER: base.sha $PR_BASE_SHA is stale; using the merge's base $p1 (on $PR_BASE_REF: $st)" | tee -a "$GITHUB_STEP_SUMMARY"
+                    base="$p1" trusted_ref="$p1"
+                  else
+                    echo "PR #$PR_NUMBER: merge base $p1 is not on $PR_BASE_REF ($st); keeping base.sha $PR_BASE_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+                  fi
+                fi
               fi
               ;;
             push) base="$BEFORE"; trusted_ref="$SHA" ;;
