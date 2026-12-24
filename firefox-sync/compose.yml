@@ -5,7 +5,7 @@ services:
   # public (see auth.notes); who may sync is decided by the tokenserver's
   # allowlist trigger (guard.sql), installed before this starts.
   firefox-sync:
-    image: ghcr.io/porelli/firefox-sync:syncstorage-rs-postgres-0.25.2@sha256:a0faa706c720e9f527fdd6e7f39bf86f5b289a637702d8650e0e243d9313b948
+    image: ghcr.io/porelli/firefox-sync:syncstorage-rs-postgres-0.26.0@sha256:21e62ee743865aff85915852782a3baa4ff84896714ae637ae5a8c3769cd19a2
     read_only: true
     tmpfs:
       - /tmp:size=256m
@@ -81,6 +81,22 @@ services:
       traefik.http.routers.firefox-sync-token.tls.options: public@file
       traefik.http.routers.firefox-sync-token.middlewares: rate-limit-auth@file,security-headers@file
       traefik.http.routers.firefox-sync-token.service: firefox-sync
+      # syncstorage-rs' /__error__ (a test error for Sentry) is never public:
+      # Traefik itself answers 404 on this router, through an IP allowlist no
+      # client can match (255.255.255.255 is never a TCP source) whose
+      # rejection status is 404; nothing reaches syncstorage-rs. (replacepath
+      # isn't on Kubernetes; ipallowlist is.) tests/apps/firefox-sync.sh
+      # checks the 404 end to end. Traefik and actix both match the decoded
+      # path, so %5F spellings hit this router; other spellings, // or a
+      # trailing slash, are no route in syncstorage-rs (404 too).
+      traefik.http.routers.firefox-sync-error.rule: Host(`${PORTCULLIS_HOST_FIREFOX_SYNC:-firefox-sync.portcullis.local}`) && Path(`/__error__`)
+      traefik.http.routers.firefox-sync-error.priority: "600"
+      traefik.http.routers.firefox-sync-error.entrypoints: websecure
+      traefik.http.routers.firefox-sync-error.tls.options: public@file
+      traefik.http.routers.firefox-sync-error.middlewares: rate-limit@file,firefox-sync-error-404@docker,security-headers@file
+      traefik.http.routers.firefox-sync-error.service: firefox-sync
+      traefik.http.middlewares.firefox-sync-error-404.ipallowlist.sourcerange: 255.255.255.255/32
+      traefik.http.middlewares.firefox-sync-error-404.ipallowlist.rejectstatuscode: "404"
       traefik.http.services.firefox-sync.loadbalancer.server.port: "8000"
     restart: unless-stopped
 
@@ -89,7 +105,7 @@ services:
   # reachable: default network only, stopped as soon as its heartbeat answers.
   # The allowlist trigger needs the users table, so it comes after this.
   firefox-sync-migrate:
-    image: ghcr.io/porelli/firefox-sync:syncstorage-rs-postgres-0.25.2@sha256:a0faa706c720e9f527fdd6e7f39bf86f5b289a637702d8650e0e243d9313b948
+    image: ghcr.io/porelli/firefox-sync:syncstorage-rs-postgres-0.26.0@sha256:21e62ee743865aff85915852782a3baa4ff84896714ae637ae5a8c3769cd19a2
     read_only: true
     tmpfs:
       - /tmp:size=256m

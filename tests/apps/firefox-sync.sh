@@ -21,8 +21,8 @@ GUARD="$(dirname "$COMPOSE")/guard.sql"
 ADMIN_SVC=firefox-sync-admin
 SYNC_HOST_ROUTERS=$(yq -r '[.services[].labels // {} | to_entries[] | select(.key | test("^traefik[.]http[.]routers[.][^.]+[.]rule$"))
   | select(.value | test("PORTCULLIS_HOST_FIREFOX_SYNC:-")) | .key | capture("routers[.](?<r>[^.]+)[.]rule").r] | sort | join(" ")' "$COMPOSE")
-if [ "$SYNC_HOST_ROUTERS" = "firefox-sync firefox-sync-root firefox-sync-token" ]; then
-  pass "sync host routers: firefox-sync, firefox-sync-root (exactly /), firefox-sync-token"
+if [ "$SYNC_HOST_ROUTERS" = "firefox-sync firefox-sync-error firefox-sync-root firefox-sync-token" ]; then
+  pass "sync host routers: firefox-sync, firefox-sync-error (/__error__ → 404), firefox-sync-root (exactly /), firefox-sync-token"
 else
   fail "sync host routers: $SYNC_HOST_ROUTERS"
 fi
@@ -109,8 +109,8 @@ fi
 # The internet-facing server: same image as the migrations, runs none, app role.
 IMG_APP=$(yq -r '.services["firefox-sync"].image' "$COMPOSE")
 IMG_MIG=$(yq -r '.services["firefox-sync-migrate"].image' "$COMPOSE")
-if [ "$IMG_APP" = "$IMG_MIG" ] && [[ "$IMG_APP" == *:syncstorage-rs-postgres-0.25.2@sha256:* ]]; then
-  pass "firefox-sync and firefox-sync-migrate run the same image (syncstorage-rs 0.25.2)"
+if [ "$IMG_APP" = "$IMG_MIG" ] && [[ "$IMG_APP" == *:syncstorage-rs-postgres-0.26.0@sha256:* ]]; then
+  pass "firefox-sync and firefox-sync-migrate run the same image (syncstorage-rs 0.26.0)"
 else
   fail "image mismatch: $IMG_APP vs $IMG_MIG"
 fi
@@ -479,6 +479,15 @@ fi
 for p in /__lbheartbeat__ /__version__; do
   out=$(via_traefik "$HOST" "$p")
   [ "${out%% *}" = 200 ] && pass "https://$HOST$p -> 200 via Traefik, anonymous" || fail "$p via Traefik: $out"
+done
+# syncstorage-rs' /__error__ (a test error) is never public: 404 through
+# Traefik, also %-encoded. The control shows the app itself serves it.
+code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://${IP}:8000/__error__" || echo 000)
+[ "$code" != 404 ] && [ "$code" != 000 ] && pass "control: syncstorage-rs serves /__error__ itself ($code)" \
+  || info "syncstorage-rs has no /__error__ route here ($code)"
+for p in /__error__ /%5F%5Ferror%5F%5F /__error__?x=1; do
+  out=$(via_traefik "$HOST" "$p")
+  [ "${out%% *}" = 404 ] && pass "https://$HOST$p -> 404 via Traefik" || fail "$p via Traefik: $out (want 404)"
 done
 out=$(via_traefik "$HOST" /1.5/1/info/collections)
 if [ "${out%% *}" = 401 ] && ! echo "${out#* }" | grep -q "auth\.$DOMAIN"; then
