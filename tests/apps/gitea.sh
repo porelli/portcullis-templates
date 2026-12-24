@@ -101,7 +101,7 @@ done
 
 # The secret never appears in the setup logs.
 SECRET="${GITEA_OIDC_SECRET:-}"
-if [ -n "$SECRET" ] && docker logs portcullis-gitea-auth-1 2>&1 | grep -qF "$SECRET"; then
+if [ -n "$SECRET" ] && log_has_secret portcullis-gitea-auth-1 SECRET; then
   fail "gitea-auth logged the OIDC client secret"
 else
   pass "gitea-auth does not log the OIDC client secret"

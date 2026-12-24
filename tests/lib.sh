@@ -212,6 +212,33 @@ wait_for_container() {
   return 1
 }
 
+# ── Container log checks ──────────────────────────────────
+# Never `docker logs C | grep -q …` under pipefail: grep -q exits at the
+# first match, docker logs dies of SIGPIPE writing the rest, and the
+# pipeline fails as if nothing matched (a "secret not logged" check then
+# passes on a leak). These read the whole log first. An unreadable log is a
+# FAIL and "no match" (return 2), so a leak check never passes on it.
+#
+# log_has <container> [--since <time>] <grep options...> <pattern>
+log_has() {
+  local c="$1" out
+  shift
+  local opts=()
+  if [ "${1:-}" = --since ]; then opts=(--since "$2"); shift 2; fi
+  out=$(docker logs ${opts[@]+"${opts[@]}"} "$c" 2>&1) || { fail "can't read the log of $c"; return 2; }
+  grep -q "$@" <<< "$out"
+}
+
+# log_has_secret <container> <variable name>: the variable's value appears
+# in the log (fixed string). The value goes to grep on a file descriptor,
+# never on argv. An unset or empty variable is a FAIL (return 2).
+log_has_secret() {
+  local c="$1" var="$2" out
+  [ -n "${!var:-}" ] || { fail "log_has_secret: $var is empty"; return 2; }
+  out=$(docker logs "$c" 2>&1) || { fail "can't read the log of $c"; return 2; }
+  grep -qF -f <(printf '%s\n' "${!var}") <<< "$out"
+}
+
 # ── Keycloak helpers ───────────────────────────────────────
 # Sign-in to the portcullis realm is passkey-only (core): no user has a
 # password and no client allows the direct (password) grant, so a test

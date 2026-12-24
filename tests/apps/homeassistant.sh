@@ -123,7 +123,7 @@ if [ "$HTTPCONF" = "['$PORTCULLIS_TRAEFIK_SOURCE'] True None" ]; then
 else
   fail ".storage/http: $HTTPCONF"
 fi
-if docker logs "portcullis-${SERVICE}-1" 2>&1 | grep -q 'Using pending HTTP config'; then
+if log_has "portcullis-${SERVICE}-1" 'Using pending HTTP config'; then
   fail "Home Assistant runs a pending (auto-reverting) HTTP config"
 else
   pass "Home Assistant uses the stable HTTP config"
@@ -135,12 +135,12 @@ if echo "$REQS" | grep -Eq '^joserfc=[0-9.]+ aiofiles=[0-9.]+ Jinja2=[0-9.]+$'; 
 else
   fail "auth_oidc requirements: $REQS"
 fi
-if docker logs "portcullis-${SERVICE}-1" 2>&1 | grep -qi 'Attempting install of\|Unable to install package'; then
+if log_has "portcullis-${SERVICE}-1" -i 'Attempting install of\|Unable to install package'; then
   fail "Home Assistant installed packages at runtime"
 else
   pass "no runtime package installs"
 fi
-if docker logs "portcullis-${SERVICE}-1" 2>&1 | grep -qi 'Registered OIDC provider'; then
+if log_has "portcullis-${SERVICE}-1" -i 'Registered OIDC provider'; then
   pass "auth_oidc registered its provider"
 else
   info "no 'Registered OIDC provider' log line (log level)"

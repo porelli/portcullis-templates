@@ -90,7 +90,7 @@ else
   fail "mattermost-init did not finish successfully (rc=${INIT_RC:-none})"
 fi
 docker logs "portcullis-mattermost-init-1" 2>&1 | tail -4 || true
-if docker logs "portcullis-mattermost-init-1" 2>&1 | grep -q "$MATTERMOST_ADMIN_PASSWORD"; then
+if log_has_secret portcullis-mattermost-init-1 MATTERMOST_ADMIN_PASSWORD; then
   fail "the admin password appears in mattermost-init's logs"
 else
   pass "admin password not in the logs"
@@ -299,12 +299,12 @@ if echo " $AFTER " | grep -q ' freemium=2.0.0 ' && echo " $AFTER " | grep -q ' c
 else
   fail "pinned bundles after restart: $AFTER"
 fi
-if docker logs "portcullis-${SERVICE}-1" 2>&1 | grep -q 'Failed to validate plugin signature'; then
+if log_has "portcullis-${SERVICE}-1" 'Failed to validate plugin signature'; then
   pass "Mattermost logged the signature refusal"
 else
   info "no 'Failed to validate plugin signature' log line"
 fi
-if docker logs "portcullis-mattermost-plugins-1" 2>&1 | grep -q 'private key discarded'; then
+if log_has portcullis-mattermost-plugins-1 'private key discarded'; then
   pass "mattermost-plugins signed the bundles and discarded its key"
 else
   fail "mattermost-plugins: $(docker logs portcullis-mattermost-plugins-1 2>&1 | tail -3)"
