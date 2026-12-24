@@ -107,15 +107,18 @@ updates:
     # apps move in lockstep in their own group (each group's patterns match
     # one template's images only, so a group never spans two apps). An image
     # whose tag the auto-merge can't classify only holds its own PR.
+    # The three lockstep groups take majors too: their images must keep the
+    # same tag (tests/validate.py LOCKSTEP_TAGS), so a one-image major PR
+    # could never pass lint (immich v4, #265).
     groups:
       netbird:
-        update-types: ["minor", "patch"]
+        update-types: ["major", "minor", "patch"]
         patterns: ["netbirdio/management", "netbirdio/signal"]
       immich:
-        update-types: ["minor", "patch"]
+        update-types: ["major", "minor", "patch"]
         patterns: ["*immich-app/immich-server", "*immich-app/immich-machine-learning"]
       guacamole:
-        update-types: ["minor", "patch"]
+        update-types: ["major", "minor", "patch"]
         patterns: ["guacamole/guacamole", "guacamole/guacd"]
       headscale:
         update-types: ["minor", "patch"]

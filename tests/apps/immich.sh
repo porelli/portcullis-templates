@@ -46,13 +46,25 @@ fi
 # names the Hub's per-person claims and carries the instance settings.
 if CFG=$(docker exec "portcullis-${SERVICE}-1" cat /etc/immich/config.json 2>/dev/null) \
     && jq -e '.oauth.storageQuotaClaim == "immich_quota" and .oauth.roleClaim == "immich_role"
-              and .trash.enabled == true and .trash.days == 7 and .machineLearning.enabled == false' \
+              and .trash.enabled == true and .trash.days == 7 and .machineLearning.enabled == false
+              and .passkey.enabled == false' \
        <<< "$CFG" > /dev/null; then
-  pass "config.json: storageQuotaClaim / roleClaim, trash.days 7, machineLearning off (settings rendered)"
+  pass "config.json: storageQuotaClaim / roleClaim, trash.days 7, machineLearning off, passkeys off (settings rendered)"
 else
-  fail "config.json lacks the claim names or the rendered settings (trash.days, machineLearning.enabled)"
+  fail "config.json lacks the claim names, the rendered settings (trash.days, machineLearning.enabled) or passkey.enabled false"
 fi
 unset CFG
+
+# Runtime: passkey sign-in (Immich v4, on by default upstream) is refused,
+# so nobody signs in past Portcullis with a passkey registered in Immich.
+PASSKEY=$(curl -s -X POST -H 'Content-Type: application/json' -H "Origin: http://${IP}:2283" \
+  -d '{}' "http://${IP}:2283/api/passkeys/authentication/start" 2>/dev/null || true)
+if grep -q 'Passkeys are disabled' <<< "$PASSKEY"; then
+  pass "passkey sign-in refused (Passkeys are disabled)"
+else
+  fail "passkey sign-in not refused: ${PASSKEY:0:200}"
+fi
+unset PASSKEY
 
 # Runtime: the lock job ran after setup and succeeded
 if LOCK_RC=$(timeout 240 docker wait "portcullis-immich-lock-local-users-1" 2>/dev/null) && [ "$LOCK_RC" = "0" ]; then
