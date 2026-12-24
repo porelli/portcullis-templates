@@ -2435,6 +2435,17 @@ for h in "$SYNC_HOST" "$API_HOST" "$PROFILE_HOST" "$G_PAIR_HOST"; do
   [ "${OUT%% *}" = 200 ] && pass "open_paths_anonymous: https://$h/__heartbeat__ -> 200 without a cookie" \
     || fail "open_paths_anonymous: https://$h/__heartbeat__ -> $OUT"
 done
+# sync_error_route_closed: syncstorage-rs' /__error__ (a test error) is never
+# public: fxa-gate answers 404, also %-encoded (nginx matches the decoded
+# path). The control shows the app itself serves it.
+code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://${SYNC_IP}:8000/__error__" || true)
+[ "$code" != 404 ] && [ "$code" != 000 ] && pass "sync_error_route_closed: control: syncstorage-rs serves /__error__ itself ($code)" \
+  || info "sync_error_route_closed: syncstorage-rs has no /__error__ route here ($code)"
+for p in /__error__ /%5F%5Ferror%5F%5F /__error__?x=1; do
+  OUT=$(via_traefik "$SYNC_HOST" "$p")
+  [ "${OUT%% *}" = 404 ] && pass "sync_error_route_closed: https://$SYNC_HOST$p -> 404" \
+    || fail "sync_error_route_closed: https://$SYNC_HOST$p -> $OUT (want 404)"
+done
 OUT=$(via_traefik "$PROFILE_HOST" /img/a/00000000000000000000000000000000)
 [ "${OUT%% *}" = 200 ] && pass "open_paths_anonymous: the profile host's /img/ (avatars, the prefix stripped) -> 200" \
   || fail "open_paths_anonymous: profile /img/ -> $OUT"
