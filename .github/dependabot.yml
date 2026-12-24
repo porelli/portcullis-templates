@@ -157,6 +157,14 @@ updates:
       # pinned at v1.108.0, re-evaluate later; see litellm/compose.yml).
       - dependency-name: "*berriai/litellm"
         versions: [">= 1.109.0"]
+      # Firefly III 6.7.20-6.7.23: upstream c4394b16b ("Fix issue with remote
+      # user guard") reads $user->email before the null check
+      # (RemoteUserProvider.php line 75), so a remote user who
+      # isn't in Firefly yet gets a 500 and is never created (#249, #344).
+      # Exact versions only, so the next release arrives and is tested; drop
+      # once fixed upstream.
+      - dependency-name: "fireflyiii/core"
+        versions: ["6.7.20", "6.7.21", "6.7.22", "6.7.23"]
       # LibreChat minors change its configuration schema and features
       # (render-config.mjs's locks): reviewed by hand; patches auto-merge.
       - dependency-name: "*librechat-ai/librechat"
