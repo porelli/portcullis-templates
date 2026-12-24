@@ -47,7 +47,7 @@ services:
       COTURN_AUTH_SECRET: ${COTURN_AUTH_SECRET:?COTURN_AUTH_SECRET must be set}
 
   netbird-management:
-    image: netbirdio/management:0.85.1@sha256:fc6f378345dfce00efa9c51743f588273ea5aa772fe2258b91efb1e806bb26ae
+    image: netbirdio/management:0.85.2@sha256:92955dfa85719fe2b27ca714a1c1c41b383b043ee07ee178aa9806ac243208f2
     entrypoint: ["/bin/sh", "/etc/netbird/management-entrypoint.sh"]
     command: >
       --port 8011
@@ -94,7 +94,7 @@ services:
     restart: unless-stopped
 
   netbird-signal:
-    image: netbirdio/signal:0.85.1@sha256:a683c9cc1bf1f924a600996f40b82aba71c9d8408a8d678e33c5097b3dd785d7
+    image: netbirdio/signal:0.85.2@sha256:96d6c82ef08e81304a741bceae9e6fbe6d15d4f0b42bbbfa1ab6864e03318a9b
     networks:
       - default
       - portcullis-proxy
