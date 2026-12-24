@@ -670,7 +670,9 @@ test_sizes_measured_in_background() {
   OUT=$(cat "$T/out")
   check '[ $((t1 - t0)) -lt 3 ]' "the hook returns before du finishes ($((t1 - t0)) s)"
   check 'has "$(report)" "\"name\":\"alice\",\"uid\":20000,\"former\":false,\"bytes\":null"' "first report: no size yet: $(report)"
-  check '[ ! -e "$R/run/portcullis/state/sizes" ]' "no cache yet when the hook returns"
+  # The job touches the cache file as it starts (empty = nothing measured);
+  # only the finished measurement fills it.
+  check '[ ! -s "$R/run/portcullis/state/sizes" ]' "no measured cache yet when the hook returns: $(cat "$R/run/portcullis/state/sizes" 2>/dev/null)"
   wait_sizes || no "the size job never finished"
   check 'grep -qE "^timeout (20|1[0-9]|[1-9]) s6-applyuidgid -u 20000 -g 20000 -G 20000 du -sk" "$LOG"' "du as the owner under timeout <= 20 in the job"
   # The next run (any trigger) reports the cache, with its age.
