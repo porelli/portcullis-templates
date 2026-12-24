@@ -21,8 +21,8 @@ GUARD="$(dirname "$COMPOSE")/guard.sql"
 ADMIN_SVC=firefox-sync-admin
 SYNC_HOST_ROUTERS=$(yq -r '[.services[].labels // {} | to_entries[] | select(.key | test("^traefik[.]http[.]routers[.][^.]+[.]rule$"))
   | select(.value | test("PORTCULLIS_HOST_FIREFOX_SYNC:-")) | .key | capture("routers[.](?<r>[^.]+)[.]rule").r] | sort | join(" ")' "$COMPOSE")
-if [ "$SYNC_HOST_ROUTERS" = "firefox-sync firefox-sync-root firefox-sync-token" ]; then
-  pass "sync host routers: firefox-sync, firefox-sync-root (exactly /), firefox-sync-token"
+if [ "$SYNC_HOST_ROUTERS" = "firefox-sync firefox-sync-error firefox-sync-root firefox-sync-token" ]; then
+  pass "sync host routers: firefox-sync, firefox-sync-error (/__error__ → 404), firefox-sync-root (exactly /), firefox-sync-token"
 else
   fail "sync host routers: $SYNC_HOST_ROUTERS"
 fi
@@ -109,8 +109,8 @@ fi
 # The internet-facing server: same image as the migrations, runs none, app role.
 IMG_APP=$(yq -r '.services["firefox-sync"].image' "$COMPOSE")
 IMG_MIG=$(yq -r '.services["firefox-sync-migrate"].image' "$COMPOSE")
-if [ "$IMG_APP" = "$IMG_MIG" ] && [[ "$IMG_APP" == *:syncstorage-rs-postgres-0.25.2@sha256:* ]]; then
-  pass "firefox-sync and firefox-sync-migrate run the same image (syncstorage-rs 0.25.2)"
+if [ "$IMG_APP" = "$IMG_MIG" ] && [[ "$IMG_APP" == *:syncstorage-rs-postgres-0.26.0@sha256:* ]]; then
+  pass "firefox-sync and firefox-sync-migrate run the same image (syncstorage-rs 0.26.0)"
 else
   fail "image mismatch: $IMG_APP vs $IMG_MIG"
 fi
