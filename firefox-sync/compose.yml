@@ -81,6 +81,19 @@ services:
       traefik.http.routers.firefox-sync-token.tls.options: public@file
       traefik.http.routers.firefox-sync-token.middlewares: rate-limit-auth@file,security-headers@file
       traefik.http.routers.firefox-sync-token.service: firefox-sync
+      # syncstorage-rs' /__error__ (a test error for Sentry) is never public:
+      # this router sends exactly that path to /__portcullis-not-found__,
+      # a route syncstorage-rs doesn't have (404). Traefik has no fixed-status
+      # middleware; tests/apps/firefox-sync.sh checks the 404 end to end.
+      # (Traefik and actix both match the decoded path, so %5F spellings hit
+      # this router; other spellings, // or a trailing slash, are no route.)
+      traefik.http.routers.firefox-sync-error.rule: Host(`${PORTCULLIS_HOST_FIREFOX_SYNC:-firefox-sync.portcullis.local}`) && Path(`/__error__`)
+      traefik.http.routers.firefox-sync-error.priority: "600"
+      traefik.http.routers.firefox-sync-error.entrypoints: websecure
+      traefik.http.routers.firefox-sync-error.tls.options: public@file
+      traefik.http.routers.firefox-sync-error.middlewares: rate-limit@file,firefox-sync-error-404@docker,security-headers@file
+      traefik.http.routers.firefox-sync-error.service: firefox-sync
+      traefik.http.middlewares.firefox-sync-error-404.replacepath.path: /__portcullis-not-found__
       traefik.http.services.firefox-sync.loadbalancer.server.port: "8000"
     restart: unless-stopped
 

@@ -43,8 +43,9 @@ auth:
 
     - `GET /1.0/sync/1.5` (tokenserver: a Mozilla OAuth token with the Sync scope is required, 401 otherwise; the account-events webhook and 0.25's FxA delete-data endpoint `DELETE /1.0/users/<uid>/storage` are off)
     - `/1.5/<uid>/...` (storage: Hawk-signed with this instance's secret, 401 otherwise)
-    - `/__heartbeat__`, `/__lbheartbeat__`, `/__version__`, `/__error__` (a test error) and the API docs (`/swagger-ui`, `/api-doc/openapi.json`; since 0.25 also `/admin/swagger-ui` and `/api-doc/admin-openapi.json`, documentation of endpoints that are off here)
+    - `/__heartbeat__` (since 0.26 it also checks the tokenserver database: 503 while that is unreachable), `/__lbheartbeat__`, `/__version__` and the API docs (`/swagger-ui`, `/api-doc/openapi.json`; since 0.25 also `/admin/swagger-ui` and `/api-doc/admin-openapi.json`, documentation of endpoints that are off here)
     - exactly `/`: a redirect (302) to the admin host (instead of syncstorage-rs' redirect to Mozilla's docs)
+    - not `/__error__` (syncstorage-rs' test error): 404 through Traefik
 
     No password, no sign-up page. The sync host never serves the admin UI.
 
