@@ -4764,6 +4764,29 @@ class TestSetup(Case):
         v.LOCKSTEP_SERVICES = {}
         self.cases([("not listed", S_HDR, s_compose(services=S_INIT + drift), "", "")])
 
+    def test_lockstep_tags(self) -> None:
+        """Lockstep-tag services (validate.py LOCKSTEP_TAGS: immich server/ML,
+        netbird management/signal, guacamole/guacd) run different images of
+        one release: the tags must be equal, the digests may differ."""
+        other = "1" * 64
+        # demo runs demo/demo:1.2.3; the worker another image of the same release.
+        same = svc("worker", "").replace(f"worker:1.0.0@sha256:{S_DIGEST}", f"worker:1.2.3@sha256:{other}")
+        behind = svc("worker", "")
+        untagged = svc("worker", "").replace("worker:1.0.0@", "worker@")
+        old = v.LOCKSTEP_TAGS
+        v.LOCKSTEP_TAGS = {"demo": [("demo", "worker")]}
+        self.addCleanup(setattr, v, "LOCKSTEP_TAGS", old)
+        self.cases([
+            ("same release, own digests", S_HDR, s_compose(services=S_INIT + same), "", ""),
+            ("one moved alone", S_HDR, s_compose(services=S_INIT + behind), "",
+             "services demo and worker must run the same release (they upgrade together): tag 1.2.3 vs 1.0.0"),
+            ("digest only", S_HDR, s_compose(services=S_INIT + untagged), "",
+             "services demo and worker must run the same release (they upgrade together): tag 1.2.3 vs (none)"),
+            ("a service gone", S_HDR, s_compose(), "", "lockstep-tag services worker are not in compose.yml"),
+        ])
+        v.LOCKSTEP_TAGS = {}
+        self.cases([("not listed", S_HDR, s_compose(services=S_INIT + behind), "", "")])
+
     def test_jobs_found_refused_with_router(self) -> None:
         late = svc("late", "    depends_on:\n      demo: {condition: service_completed_successfully}\n")
         ok = svc("late", "    depends_on:\n      init: {condition: service_completed_successfully}\n")

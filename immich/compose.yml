@@ -12,6 +12,9 @@ services:
       NODE_EXTRA_CA_CERTS: /etc/ssl/certs/ca-bundle.crt
     volumes:
       - immich-upload:/usr/src/app/upload
+      # v4: server-side cache (reverse geocoding data first); re-downloaded
+      # when empty, so not backed up (manifest derived_volumes).
+      - immich-cache:/cache
       - immich-config:/etc/immich:ro
       - ./certs/ca-bundle.crt:/etc/ssl/certs/ca-bundle.crt:ro
     depends_on:
@@ -115,7 +118,7 @@ services:
     restart: "no"
 
   immich-machine-learning:
-    image: ghcr.io/immich-app/immich-machine-learning:v3.4.3@sha256:a8a8c972335745250e80b45d4bbaa5f011c3d66f17729f4ecb0ce9147d07525d
+    image: ghcr.io/immich-app/immich-machine-learning:v4.0.0@sha256:bf48002b2d1a0e0a63fd4c9d9f43e554fc92c3f488bcf11952f3efe33fb5ca87
     volumes:
       - immich-ml-cache:/cache
 
@@ -126,6 +129,9 @@ services:
     # Immich's own Postgres image (VectorChord + pgvecto.rs for migration from
     # the old tensorchord/pgvecto-rs image). Kept on PG 16 to match existing
     # data volumes; tag/digest per upstream docker-compose.yml (v3.3.5).
+    # Immich v4 still supports it (PostgreSQL >= 14, VectorChord >= 0.4);
+    # upstream's v4 default, PG 19 + VectorChord 1.5, needs a guided major
+    # upgrade first (databases: entry, contract §13.19).
     image: ghcr.io/immich-app/postgres:16-vectorchord0.4.3-pgvectors0.2.0@sha256:1a078b237c1d9b420b0ee59147386b4aa60d3a07a8e6a402fc84a57e41b043a4
     environment:
       POSTGRES_USER: immich
@@ -139,6 +145,7 @@ services:
 volumes:
   immich-upload: {}
   immich-ml-cache: {}
+  immich-cache: {}
   immich-db-data: {}
   immich-config: {}
 

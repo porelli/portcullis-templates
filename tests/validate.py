@@ -9514,6 +9514,15 @@ LOCKSTEP_SERVICES: Dict[str, List[Tuple[str, ...]]] = {
                   ("nextcloud-search", "nextcloud-search-init")],
 }
 
+# Services on different images of one upstream release (server and its
+# workers talking a versioned protocol): the image tags must be equal,
+# each image keeps its own digest. Dependabot bumps them in separate PRs.
+LOCKSTEP_TAGS: Dict[str, List[Tuple[str, ...]]] = {
+    "immich": [("immich-server", "immich-machine-learning")],
+    "netbird": [("netbird-management", "netbird-signal")],
+    "guacamole": [("guacamole", "guacd")],
+}
+
 
 def check_lockstep_images(services: Dict[str, Any], t: Template, r: Report) -> None:
     for group in LOCKSTEP_SERVICES.get(t.id, []):
@@ -9529,6 +9538,24 @@ def check_lockstep_images(services: Dict[str, Any], t: Template, r: Report) -> N
                 r.error(t.c_where, f"services {first} and {n} must use the same image (they upgrade together): "
                         f"{want} vs {services[n].get('image')}",
                         "pin the same tag@digest on each (tests/validate.py LOCKSTEP_SERVICES)")
+    for group in LOCKSTEP_TAGS.get(t.id, []):
+        missing = [n for n in group if not isinstance(services.get(n), dict)]
+        if missing:
+            r.error(t.c_where, f"lockstep-tag services {', '.join(missing)} are not in compose.yml",
+                    "update LOCKSTEP_TAGS in tests/validate.py with the template's services")
+            continue
+        tags = {}
+        for n in group:
+            image = services[n].get("image")
+            tags[n] = parse_image_ref(image)[1] if isinstance(image, str) else ""
+        first = group[0]
+        for n in group[1:]:
+            if not tags[first] or tags[n] != tags[first]:
+                r.error(t.c_where, f"services {first} and {n} must run the same release (they upgrade together): "
+                        f"tag {tags[first] or '(none)'} vs {tags[n] or '(none)'}",
+                        "bump both images to the same release tag, each with its own digest "
+                        "(tests/validate.py LOCKSTEP_TAGS); Dependabot opens one PR per image, so a PR "
+                        "that moves only one of them needs the other added by hand")
 
 
 # ── Runtime compatibility: rootless Podman ─────────────────────────

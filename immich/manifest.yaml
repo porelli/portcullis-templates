@@ -16,6 +16,8 @@ instances: multi
 # One-off setup container nobody waits for (contracts §3 "One-off jobs"):
 # done when it exited 0, failed otherwise; never a stopped service.
 jobs: [immich-lock-local-users]
+# immich-server's /cache (Immich v4): re-downloadable data, not backed up.
+derived_volumes: [immich-cache]
 
 auth:
   method: native-oidc
@@ -25,10 +27,12 @@ auth:
   group_admin: false
   access_group: users_immich
   admin_group: admin_immich
-  # Shared links (Immich v3.3.5): the share pages plus the API routes the
+  # Shared links (checked again for Immich v4.0.0): the share pages plus the API routes the
   # server allows for shared-link sessions (SHARED_LINK_ROUTES in
   # server/src/controllers/index.spec.ts; ?key= / ?slug= query auth), so
-  # only mode all exists. Immich is native-OIDC: its main router has no
+  # only mode all exists. v4's resumable /api/uploads routes (mobile app
+  # only; the web share page uploads through /api/assets) stay closed.
+  # Immich is native-OIDC: its main router has no
   # forward-auth, so the exception matters for the TLS tier only. Off by
   # default: with an mTLS-only policy, turning it on drops the handshake
   # client-cert requirement for the whole host.
@@ -100,7 +104,7 @@ auth:
         exact: true
         justification: Shared-link route (sharedLink auth)
   notes: |
-    Full OIDC with auto-register and auto-launch; password login is disabled while OIDC is configured. Members of the admin group are Immich administrators.
+    Full OIDC with auto-register and auto-launch; password login is disabled while OIDC is configured, and passkey login is always off. Members of the admin group are Immich administrators.
 
     **Settings:** storage quota and role come from the instance settings as the token claims `immich_quota` (GiB, -1 = unlimited) and `immich_role`: members of the admin group are Immich administrators (privileged setting), and Immich re-reads both at every sign-in. Trash days and machine learning are rendered into `config.json` at every start.
 
@@ -112,6 +116,15 @@ auth:
     **Public exceptions** (Hub, off by default): shared links still work for signed-in users. Turning them on only matters when the policy requires a client certificate at the TLS handshake, which it then no longer does for any path of `photos.<domain>` (mTLS stays enforced at login via the Keycloak acr).
 
     **Upgrades:** `immich-server` and `immich-machine-learning` are pinned to the same release and must always move together; read the upstream release notes for breaking changes and keep `immich-db` on the image upstream specifies.
+
+    **Upgrading from v3 to v4** needs no manual step:
+
+    - The database stays on PostgreSQL 16 with VectorChord 0.4.3 (v4 needs VectorChord 0.4 or later and PostgreSQL 14 or later). Upstream's optional move to PostgreSQL 19 is not part of this template yet.
+    - Machine learning switches to the v2 models (`MACHINE_LEARNING_MODEL_REVISION`), so the first jobs after the upgrade download them again.
+    - The server gets a new `/cache` volume (`immich-cache`), which is not backed up: Immich downloads its content again when it is empty.
+    - v4 adds passkey login; this template turns it off in `config.json` (sign-in goes through Portcullis only).
+    - Settings not set in `config.json` can now be edited in Immich's admin settings; everything Portcullis sets stays read-only there.
+    - The v4 server refuses the v2 mobile app: people must update the app to v3 or later.
 
     **Shared folders:** `immich-server` runs as root (no compose `user:`), so **External photo library** declares `runs_as` uid 0 / gid 0, read-only; on a shared folder it joins the folder's group through `group_add`.
 
