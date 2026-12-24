@@ -88,7 +88,7 @@ auth:
     - **iOS:** in Settings, tap the version number 5 times. Open Advanced Sync Settings, turn on **Use Custom FxA Content Server** and set **Custom Account Content Server URI** to the accounts URL. Then sign in.
     - A phone can also pair from a signed-in desktop (Settings, Sync, Connect another device) once its accounts URL is set.
 
-    **What runs:** Mozilla's accounts (auth, content and profile servers, v1.350.0) on MySQL with Redis, the pairing channel server, syncstorage-rs 0.25.2 on PostgreSQL, and porelli/firefox-sync's admin UI and sign-up gate, as built by porelli/firefox-sync (`links.source`; upstream <https://github.com/mozilla/fxa> and <https://github.com/mozilla-services/syncstorage-rs>). `fxa-gate`, an nginx that answers only Traefik, is in front of every host; no other service of the instance is reachable from other apps.
+    **What runs:** Mozilla's accounts (auth, content and profile servers, v1.350.0) on MySQL with Redis, the pairing channel server, syncstorage-rs 0.26.0 on PostgreSQL, and porelli/firefox-sync's admin UI and sign-up gate, as built by porelli/firefox-sync (`links.source`; upstream <https://github.com/mozilla/fxa> and <https://github.com/mozilla-services/syncstorage-rs>). `fxa-gate`, an nginx that answers only Traefik, is in front of every host; no other service of the instance is reachable from other apps.
 
 # The accounts' mail (sign-up and sign-in codes, notices): the server's mail
 # provider by default (the Hub's PORTCULLIS_MAIL_SENDER_*, contracts §19.14).

@@ -2438,7 +2438,7 @@ done
 # sync_error_route_closed: syncstorage-rs' /__error__ (a test error) is never
 # public: fxa-gate answers 404, also %-encoded (nginx matches the decoded
 # path). The control shows the app itself serves it.
-code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://${SYNC_IP}:8000/__error__" || echo 000)
+code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://${SYNC_IP}:8000/__error__" || true)
 [ "$code" != 404 ] && [ "$code" != 000 ] && pass "sync_error_route_closed: control: syncstorage-rs serves /__error__ itself ($code)" \
   || info "sync_error_route_closed: syncstorage-rs has no /__error__ route here ($code)"
 for p in /__error__ /%5F%5Ferror%5F%5F /__error__?x=1; do
