@@ -896,6 +896,9 @@ jobs:
           for svc in traefik keycloak enroll sessions forward-auth group-gate lldap; do
             docker compose logs --no-color "$svc" > "$E2E_ARTIFACTS/core/$svc.log" 2>&1 || true
           done
+          # Who holds 80 / 443: ci-flake-rerun.yml re-runs a job whose
+          # Traefik bind failed only next to GitHub's outbound-proxy here.
+          sudo ss -ltnpH '( sport = :80 or sport = :443 )' || true
           echo "=== Docker Status ==="
           docker compose ps
           echo "=== Logs ==="
