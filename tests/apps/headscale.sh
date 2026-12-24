@@ -152,7 +152,7 @@ for _ in $(seq 1 60); do hs_api_ready && break; sleep 2; done
 if hs_api_ready; then pass "headscale is up (REST API on headscale-internal)"; else fail "headscale did not come up"; app_logs "$APP_ID" 40; exit 1; fi
 
 # Unwired: the gateway idles until the gateway-key hook gives it a key.
-if docker logs portcullis-gateway-1 2>&1 | grep -q 'not wired as a Portcullis VPN provider'; then
+if log_has portcullis-gateway-1 'not wired as a Portcullis VPN provider'; then
   pass "unwired gateway serves nothing"
 else
   fail "gateway did not report the unwired state"
@@ -313,7 +313,7 @@ T_START=$(date +%s)
 LOGGED=""
 for _ in $(seq 1 80); do
   if [ "$(docker exec portcullis-gateway-1 tailscale --socket=/tmp/tailscaled.sock status --json 2>/dev/null | jq -r '.BackendState')" = Running ] \
-    && docker logs --since "$SINCE" portcullis-gateway-1 2>&1 | grep -q 'Startup complete'; then LOGGED=1; break; fi
+    && log_has portcullis-gateway-1 --since "$SINCE" 'Startup complete'; then LOGGED=1; break; fi
   sleep 3
 done
 kill "$EVENTS_PID" 2>/dev/null || true
@@ -388,10 +388,10 @@ fi
 # Through the gateway: the edge gets PROXY v2 with alice's tunnel address.
 for _ in $(seq 1 10); do
   printf 'x' | timeout 20 docker exec -i headscale-test-alice tailscale --socket=/tmp/tailscaled.sock nc "$GW_IP" 443 >/dev/null 2>&1 || true
-  docker logs "$STUB" 2>&1 | grep -q "PROXYv2 src=$ALICE_IP\$" && break
+  log_has "$STUB" "PROXYv2 src=$ALICE_IP\$" && break
   sleep 3
 done
-if docker logs "$STUB" 2>&1 | grep -q "PROXYv2 src=$ALICE_IP\$"; then
+if log_has "$STUB" "PROXYv2 src=$ALICE_IP\$"; then
   pass "gateway forwards to PORTCULLIS_VPN_EDGE with PROXY v2, source = the client node ($ALICE_IP)"
 else
   fail "edge stub did not get PROXY v2 from $ALICE_IP: $(docker logs "$STUB" 2>&1 | tail -3)"
