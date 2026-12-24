@@ -1,6 +1,6 @@
 services:
   nextcloud:
-    image: nextcloud:34.0.6-apache@sha256:143c5910670b7364debbbbe99a82924d96dfe0a5fcc00c2c8639b366ffc4916c
+    image: nextcloud:34.0.7-apache@sha256:36d602920e7bea51b323869acfd1ea0293d9813b15496eab8ccbcb5ff21ae441
     # The image runs executable *.sh files in
     # /docker-entrypoint-hooks.d/before-starting as www-data after its
     # install/upgrade step, at every start. Install a 0755 copy of the
@@ -145,7 +145,7 @@ services:
     restart: unless-stopped
 
   nextcloud-cron:
-    image: nextcloud:34.0.6-apache@sha256:143c5910670b7364debbbbe99a82924d96dfe0a5fcc00c2c8639b366ffc4916c
+    image: nextcloud:34.0.7-apache@sha256:36d602920e7bea51b323869acfd1ea0293d9813b15496eab8ccbcb5ff21ae441
     # Background jobs + admin group mapping (see cron.sh).
     user: www-data
     entrypoint: ["/bin/sh", "/portcullis/cron.sh"]
@@ -181,7 +181,7 @@ services:
   # start. Majors move by hand (Dependabot ignores them; the index is
   # rebuilt, never migrated).
   nextcloud-search:
-    image: elasticsearch:9.5.7@sha256:6a49bc82dbe14b1619032578b0769e0ae56f0ddec5e4fe9e3eea1bf468e22500
+    image: elasticsearch:9.6.0@sha256:48b1ab981c4d6b5589eece05dcb26269fd4957105adcfadfca07a2c54b3f5b68
     profiles: [fts]
     user: "1000:1000"
     security_opt: [no-new-privileges:true]
@@ -218,7 +218,7 @@ services:
   # A job at every start: Nextcloud's least-privilege account in
   # Elasticsearch (search/init.sh). The same image as nextcloud-search.
   nextcloud-search-init:
-    image: elasticsearch:9.5.7@sha256:6a49bc82dbe14b1619032578b0769e0ae56f0ddec5e4fe9e3eea1bf468e22500
+    image: elasticsearch:9.6.0@sha256:48b1ab981c4d6b5589eece05dcb26269fd4957105adcfadfca07a2c54b3f5b68
     profiles: [fts]
     user: "1000:1000"
     security_opt: [no-new-privileges:true]
@@ -243,7 +243,7 @@ services:
   # www-data by its numeric id. A long-running service, so a first pass
   # of hours never holds the instance's start.
   nextcloud-search-indexer:
-    image: nextcloud:34.0.6-apache@sha256:143c5910670b7364debbbbe99a82924d96dfe0a5fcc00c2c8639b366ffc4916c
+    image: nextcloud:34.0.7-apache@sha256:36d602920e7bea51b323869acfd1ea0293d9813b15496eab8ccbcb5ff21ae441
     profiles: [fts]
     user: "33:33"
     security_opt: [no-new-privileges:true]
