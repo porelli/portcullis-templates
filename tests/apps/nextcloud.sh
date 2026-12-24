@@ -310,17 +310,17 @@ nc_sql() {
 }
 info "Waiting for the Nextcloud install and setup.sh (first start)..."
 for _ in $(seq 1 120); do
-  docker logs "$C" 2>&1 | grep -q 'portcullis: Nextcloud configured' && break
-  docker logs "$C" 2>&1 | grep -q 'Failed at executing script' && break
+  log_has "$C" 'portcullis: Nextcloud configured' && break
+  log_has "$C" 'Failed at executing script' && break
   sleep 5
 done
-if docker logs "$C" 2>&1 | grep -q 'portcullis: Nextcloud configured'; then
+if log_has "$C" 'portcullis: Nextcloud configured'; then
   pass "setup.sh ran (install, user_oidc, provider)"
 else
   fail "setup.sh did not finish"
   docker logs "$C" 2>&1 | tail -40 || true
 fi
-if docker logs "$C" 2>&1 | grep -q "${NEXTCLOUD_OIDC_SECRET:-x-never-x}"; then
+if log_has_secret "$C" NEXTCLOUD_OIDC_SECRET; then
   fail "the OIDC client secret appears in the container log"
 else
   pass "the OIDC client secret is not logged"
@@ -769,8 +769,8 @@ db_volumes() { docker volume rm -f portcullis_nextcloud-data portcullis_nextclou
 # nc_configured: wait until setup.sh finished in the current container.
 nc_configured() {
   for _ in $(seq 1 120); do
-    docker logs "$C" 2>&1 | grep -q 'portcullis: Nextcloud configured' && return 0
-    docker logs "$C" 2>&1 | grep -q 'Failed at executing script' && return 1
+    log_has "$C" 'portcullis: Nextcloud configured' && return 0
+    log_has "$C" 'Failed at executing script' && return 1
     sleep 5
   done
   return 1
@@ -821,7 +821,7 @@ for choice in mysql:db-mysql:nextcloud-mariadb:mysql sqlite:::sqlite3; do
   else
     fail "$engine: the user_oidc row isn't seen by Nextcloud"
   fi
-  if docker logs "$C" 2>&1 | grep -q "${NEXTCLOUD_DB_PASSWORD:-x-never-x}"; then
+  if log_has_secret "$C" NEXTCLOUD_DB_PASSWORD; then
     fail "$engine: the database password appears in the container log"
   else
     pass "$engine: the database password is not logged"

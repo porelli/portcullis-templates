@@ -152,7 +152,7 @@ docker exec "$MQ" rm -rf /tmp/mq-z2m /tmp/mq-ha /tmp/mq-bad /tmp/got /tmp/sub.er
 # No coordinator configured: Zigbee2MQTT idles and says what to set.
 sleep 3
 [ "$(docker inspect -f '{{.State.Status}}' "$Z2M")" = running ] && pass "zigbee2mqtt container idles without a coordinator" || fail "zigbee2mqtt container not running"
-docker logs "$Z2M" 2>&1 | grep -q 'no Zigbee coordinator configured' \
+log_has "$Z2M" 'no Zigbee coordinator configured' \
   && pass "log explains the missing coordinator" || fail "no idle message in the log"
 
 # The broker is reachable from the bridge's container (private network).

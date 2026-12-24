@@ -2,7 +2,7 @@
 # headplane release that supports it.
 services:
   headscale-init:
-    image: alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+    image: alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
     entrypoint: ["/bin/sh", "-c"]
     # $$VAR: expanded by the container shell from the environment below,
     # not interpolated by compose into the command string. Regenerated on
@@ -115,7 +115,7 @@ services:
   # (${PORTCULLIS_HOST_HEADSCALE}) through Traefik's published port on the
   # host (host-gateway), whatever the public DNS answers.
   gateway:
-    image: docker.io/tailscale/tailscale:v1.106.5@sha256:9119cc18a8d35d208f30dab95072c4311516c05f2419bc58b6f380008d10b387
+    image: docker.io/tailscale/tailscale:v1.106.6@sha256:b6f00ab1c0a8423591e587847c58ac21f64c043fc644a161a7f85791dbd94f45
     entrypoint: ["/bin/sh", "/portcullis/gateway.sh"]
     environment:
       TS_USERSPACE: "true"
@@ -162,7 +162,7 @@ services:
   # only, against Headscale's REST API with the "Headscale API key" setting
   # (the headscale image is distroless: no shell for its CLI + jq).
   vpn-glue:
-    image: docker.io/library/python:3.15.2-alpine@sha256:5958ff510401d845cd39ae2c4a56503425026b4a9b344d86df5454918adbee79
+    image: docker.io/library/python:3.15.3-alpine@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
     command: ["sleep", "infinity"]
     init: true
     environment:

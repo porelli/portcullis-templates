@@ -416,14 +416,23 @@ _POLICY_VERSION = None
 
 
 def policy_version() -> int:
-    """Core's group-gate POLICY_VERSION, read once per run (4 when unreadable)."""
+    """Core's group-gate POLICY_VERSION (the Rust gate's
+    `pub const POLICY_VERSION: u32 = N;` in core's group-gate/src/policy.rs,
+    like tests/lib.sh's policy_version), read once per run. Unreadable =
+    the run stops: a guessed version writes a policy the gate denies whole,
+    and every sign-in check would then fail for a misleading reason."""
     global _POLICY_VERSION
     if _POLICY_VERSION is None:
+        path = os.path.join(PROJECT_DIR, "group-gate", "src", "policy.rs")
         try:
-            src = open(os.path.join(PROJECT_DIR, "group-gate", "group-gate.py"), encoding="utf-8").read()
-            _POLICY_VERSION = int(re.search(r"^POLICY_VERSION\s*=\s*(\d+)", src, re.M).group(1))
-        except (OSError, AttributeError):
-            _POLICY_VERSION = 4
+            with open(path, encoding="utf-8") as f:
+                src = f.read()
+        except OSError as e:
+            raise SystemExit(f"cannot read core's POLICY_VERSION from {path}: {e}")
+        m = re.search(r"^pub const POLICY_VERSION: u32 = (\d+);", src, re.M)
+        if not m:
+            raise SystemExit(f"cannot read core's POLICY_VERSION from {path}: no `pub const POLICY_VERSION: u32 = N;`")
+        _POLICY_VERSION = int(m.group(1))
     return _POLICY_VERSION
 
 

@@ -34,7 +34,7 @@ services:
     restart: unless-stopped
 
   immich-init:
-    image: alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+    image: alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
     entrypoint: ["/bin/sh", "-c"]
     # Regenerated on every start: the config is fully derived from the
     # template + env (and Immich treats a config file as read-only anyway).
@@ -81,7 +81,7 @@ services:
       - ./templates/immich/immich-config.json.tmpl:/tmp/config.json.tmpl:ro
 
   immich-setup:
-    image: alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+    image: alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
     entrypoint: ["/bin/sh", "/setup.sh"]
     environment:
       IMMICH_ADMIN_PASSWORD: ${IMMICH_ADMIN_PASSWORD:?IMMICH_ADMIN_PASSWORD must be set}

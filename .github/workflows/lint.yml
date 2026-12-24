@@ -197,7 +197,7 @@ jobs:
         run: |
           shopt -s nullglob
           shellcheck --version
-          shellcheck -S warning tests/apps/*.sh ./*/*.sh ./*/portcullis/*.sh .github/automerge/*.sh tests/sync/*.sh tests/trust/*.sh tests/mail/*.sh ./*/bin/* ./*/vpn/*.sh ./*/gate/*.sh tests/e2e/prep/*.sh
+          shellcheck -S warning tests/apps/*.sh ./*/*.sh ./*/portcullis/*.sh .github/automerge/*.sh .github/ci/*.sh tests/test_flake_rerun.sh tests/sync/*.sh tests/trust/*.sh tests/mail/*.sh ./*/bin/* ./*/vpn/*.sh ./*/gate/*.sh tests/e2e/prep/*.sh
 
       # portcullis-sync (the file-sharing templates' converge script) with
       # stubbed Samba / account tools: no root, no Docker.
@@ -217,6 +217,10 @@ jobs:
       # Dependabot auto-merge decisions (fake gh + fixtures, no network).
       - name: auto-merge tests
         run: bash .github/automerge/test.sh
+
+      # Port-443 runner-fault re-run decisions (fake gh / curl, no network).
+      - name: CI flake re-run tests
+        run: bash tests/test_flake_rerun.sh
 
       # The actionlint image bundles shellcheck for run: blocks.
       - name: actionlint

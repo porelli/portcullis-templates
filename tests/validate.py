@@ -2958,7 +2958,7 @@ HUB_HINT = f"the Hub refuses this template (see {DOCS_URL}/integration-contracts
 CORE_SERVICES = {"socket-proxy-traefik", "socket-proxy-hub", "traefik", "postgres", "vault", "lldap", "keycloak",
                  "forward-auth", "forward-auth-ext", "group-gate", "hub", "enroll", "domains", "prometheus",
                  "alertmanager", "blackbox", "textfile-exporter", "grafana", "mcp-gate", "sessions", "dns-tool",
-                 "wg", "mail-cert"}
+                 "wg", "pyhelper", "mail-cert"}
 CORE_VOLUMES = {"postgres_data", "vault_data", "lldap_data", "hub_data", "traefik_acme", "domains_data",
                 "prometheus_data", "alertmanager_data", "grafana_data", "hub_secrets", "mcp_gate_data",
                 "group_gate_data", "wg_data", "vpn_doc", "mail_tls", "mail_acme", "link_doc",
