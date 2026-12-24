@@ -322,6 +322,8 @@ $(proxy 1 0)
     client_max_body_size 10m;
 $(proxy 1 0)
     set \$pc_up ${up_sync};
+    # syncstorage-rs' /__error__ (a test error for Sentry) is never public.
+    location = /__error__ { return 404 "fxa-gate: not found\\n"; }
     location / { proxy_pass \$pc_up; }
   }
 
