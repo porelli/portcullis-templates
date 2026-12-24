@@ -1,6 +1,6 @@
 services:
   firefly-iii:
-    image: fireflyiii/core:version-6.7.18@sha256:22bf873cb4a29ee3f4bfe559d9c349da3909456675a8cd9a9d0f972f1c069c6f
+    image: fireflyiii/core:version-6.7.23@sha256:7dcdf25e2cbed5370c4e42ddd641835f04e30fd11818befc88a3831b08214613
     # remote_user_guard trusts HTTP_X_FORWARDED_USER / _EMAIL from any peer and
     # has no proxy allowlist, so the image's nginx (serversideup fpm-nginx,
     # which includes /etc/nginx/server-opts.d/*.conf in its server block)
