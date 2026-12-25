@@ -146,9 +146,10 @@ ai:
       # (not `method`), so the whole tool is confirmed. save_chart (2.6.0)
       # adds a panel to a dashboard or creates one. Since 2.10.0 (#1922)
       # --disable-write keeps query_datasource, restricted to PromQL
-      # instant / range queries against built-in Prometheus datasources
-      # (readOnlyHint; raw SQL stays off without --enable-query, which the
-      # companion never gets), and with it the chart tools
+      # instant / range queries against Prometheus datasources (built-in,
+      # Amazon or Azure Managed; readOnlyHint; raw SQL stays off without
+      # --enable-query / a tools.allow config, which the companion never
+      # gets: tests/apps/grafana.sh), and with it the chart tools
       # grafana_app_viz_renderer and get_chart_options: reads. The test
       # fails if read-only mode lists an unrestricted query_datasource.
       tools:
