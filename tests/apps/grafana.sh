@@ -147,8 +147,10 @@ if grep -q -- '- --disable-write=\${PORTCULLIS_AI_READONLY_GRAFANA:-true}$' <<<"
   && grep -q -- '- --disable-api$' <<<"$MCP_SVC" \
   && grep -q 'GRAFANA_FORWARD_HEADERS: X-Forwarded-User,X-Forwarded-Attr-Grafana-Role$' <<<"$MCP_SVC" \
   && grep -q 'MCP_GRAFANA_SERVER_TOKEN: \${MCP_GRAFANA_SERVER_TOKEN:?' <<<"$MCP_SVC" \
-  && ! grep -qiE 'SERVICE_ACCOUNT|API_KEY|GRAFANA_USERNAME|GRAFANA_PASSWORD|url-override|URL_OVERRIDE|server-auth-token|EXTRA_HEADERS|traefik\.|ports:|portcullis-proxy' <<<"$MCP_SVC"; then
-  pass "grafana-mcp: read-only by default, secret by env, no service account / URL override / API tool / labels / ports / proxy network"
+  && ! grep -qiE 'SERVICE_ACCOUNT|API_KEY|GRAFANA_USERNAME|GRAFANA_PASSWORD|url-override|URL_OVERRIDE|server-auth-token|EXTRA_HEADERS|traefik\.|ports:|portcullis-proxy|enable-query|enable-write-tools|config' <<<"$MCP_SVC"; then
+  # enable-query / enable-write-tools / --config / GRAFANA_MCP_CONFIG (a
+  # tools.allow list) would lift read-only mode's query_datasource restriction.
+  pass "grafana-mcp: read-only by default, secret by env, no service account / URL override / API tool / query-restriction lift / labels / ports / proxy network"
 else
   fail "grafana-mcp service settings (read-only default, --disable-api, forwarded headers, env secret, nothing shared or exposed)"
 fi
@@ -419,6 +421,12 @@ for t in sorted(hidden):
 for t in sorted(ro):
     if cls("writes", t):
         bad.append("read-only tool %s is matched by writes" % t)
+# Since 2.10.0 read-only mode keeps query_datasource only in its restricted
+# form (PromQL against Prometheus datasources only, readOnlyHint): an unrestricted
+# one (raw queries can mutate data) must never be listed there.
+q = ro.get("query_datasource")
+if q is not None and (q["ann"].get("readOnlyHint") is not True or q["ann"].get("destructiveHint")):
+    bad.append("read-only mode lists query_datasource without readOnlyHint (unrestricted): hold the bump")
 for b in bad:
     print("  FAIL " + b)
 sys.exit(1 if bad else 0)
