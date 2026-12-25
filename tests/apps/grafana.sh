@@ -419,6 +419,12 @@ for t in sorted(hidden):
 for t in sorted(ro):
     if cls("writes", t):
         bad.append("read-only tool %s is matched by writes" % t)
+# Since 2.10.0 read-only mode keeps query_datasource only in its restricted
+# form (PromQL against built-in Prometheus, readOnlyHint): an unrestricted
+# one (raw queries can mutate data) must never be listed there.
+q = ro.get("query_datasource")
+if q is not None and (q["ann"].get("readOnlyHint") is not True or q["ann"].get("destructiveHint")):
+    bad.append("read-only mode lists query_datasource without readOnlyHint (unrestricted): hold the bump")
 for b in bad:
     print("  FAIL " + b)
 sys.exit(1 if bad else 0)
