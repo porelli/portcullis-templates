@@ -51,7 +51,8 @@ Firefox Sync (Mozilla) need written permission for this use of their logos; the 
 shared raven (craft-anything) is under brand terms that need written permission; Actual
 Budget (white-only SVG); CADCraft (no SVG); DesignCraft, EffectCraft, FigCraft, FilmCraft,
 LightCraft, PDFCraft, PhotoCraft, TextureCraft and VectorCraft (traced SVGs of 243-486 KB,
-over the 64 KiB lint limit).
+over the 64 KiB lint limit; still 98-198 KB after a pixel-identical svgo 4.1.0 / scour pass,
+and the only settings that get under it, svgo precision 0, visibly change the drawing).
 
 ### firefox-sync: admin UI on its own host; syncstorage-rs 0.25.1
 
