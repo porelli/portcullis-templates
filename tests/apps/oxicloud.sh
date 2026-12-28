@@ -99,7 +99,16 @@ if [ "$(docker inspect -f '{{.State.Health.Status}}' "portcullis-${SERVICE}-1" 2
 else
   fail "oxicloud not healthy"
 fi
-out=$(via_traefik "$HOST" /ready)
+# Traefik adds the router only once it has seen the container healthy (its
+# Docker provider: the health event, then its 2 s throttle), a moment after
+# `docker inspect` says healthy. With start_interval 2s OxiCloud (already
+# initialized by oxicloud-init) is healthy within seconds of starting, so
+# retry while Traefik still answers 404 / 502 / nothing (as firefox-sync
+# and mealie do).
+for _ in $(seq 1 30); do
+  out=$(via_traefik "$HOST" /ready)
+  case "${out%% *}" in 000|404|502) sleep 1 ;; *) break ;; esac
+done
 if [ "${out%% *}" = 200 ]; then
   pass "https://$HOST/ready -> 200 via Traefik (ungated)"
 else
