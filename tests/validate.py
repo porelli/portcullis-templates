@@ -1291,6 +1291,7 @@ def check_compose(t: Template, r: Report) -> None:
     auth = m.get("auth") or {}
     method = auth.get("method")
     services: Dict[str, Any] = data["services"]
+    check_healthcheck_cadence(t, r, services)
     for sname in services:
         if not isinstance(sname, str) or not SERVICE_LABEL_RE.fullmatch(sname) or "--" in sname:
             r.error(t.c_where, f"service name {sname!r} is not a DNS label without \"--\"",
@@ -1962,6 +1963,54 @@ def _depends(svc: Dict[str, Any], other: str) -> Optional[str]:
     if isinstance(dep, list) and other in dep:
         return "service_started"
     return None
+
+
+HEALTHCHECK_MIN_INTERVAL = 30
+_DURATION_RE = re.compile(r"(\d+(?:\.\d+)?)(h|ms|m|s|us|ns)")
+_DURATION_UNITS = {"h": 3600.0, "m": 60.0, "s": 1.0, "ms": 1e-3, "us": 1e-6, "ns": 1e-9}
+
+
+def compose_seconds(v: Any) -> Optional[float]:
+    """A compose duration (Go's time.ParseDuration form: 1m30s, 500ms, 30s)
+    in seconds; None for anything else (interpolation included)."""
+    if not isinstance(v, str) or not v:
+        return None
+    pos, total = 0, 0.0
+    for m in _DURATION_RE.finditer(v):
+        if m.start() != pos:
+            return None
+        total += float(m.group(1)) * _DURATION_UNITS[m.group(2)]
+        pos = m.end()
+    return total if pos == len(v) else None
+
+
+def check_healthcheck_cadence(t: "Template", r: "Report", services: Dict[str, Any]) -> None:
+    """Every compose healthcheck is a `docker exec` (~0.24 s of CPU on a
+    small host): no check more often than every 30 s once healthy, and a
+    fast start through start_period + start_interval (which compose refuses
+    without a start_period). Rootless Podman can't take start_interval: the
+    Hub's override resets it there."""
+    for name, svc in services.items():
+        if not isinstance(svc, dict) or not _has_healthcheck(svc):
+            continue
+        hc = svc["healthcheck"]
+        where = f"{t.c_where}: service {name}: healthcheck"
+        iv = compose_seconds(hc.get("interval", "30s"))
+        if iv is None:
+            r.error(where, f"interval {hc.get('interval')!r} is not a literal duration")
+            continue
+        if iv < HEALTHCHECK_MIN_INTERVAL:
+            r.error(where, f"interval {hc.get('interval')} is below {HEALTHCHECK_MIN_INTERVAL}s",
+                    "each check is a docker exec: use interval: 30s (60s when nothing waits for it with "
+                    "depends_on service_healthy) plus start_period and start_interval: 2s, so startup stays fast")
+        if "start_interval" in hc:
+            si = compose_seconds(hc.get("start_interval"))
+            if si is None:
+                r.error(where, f"start_interval {hc.get('start_interval')!r} is not a literal duration")
+            elif "start_period" not in hc:
+                r.error(where, "start_interval without a start_period", "compose refuses it: add a start_period")
+            elif si > iv:
+                r.error(where, f"start_interval {hc.get('start_interval')} is longer than interval {hc.get('interval')}")
 
 
 def _has_healthcheck(svc: Dict[str, Any]) -> bool:

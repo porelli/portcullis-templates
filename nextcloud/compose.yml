@@ -137,10 +137,11 @@ services:
     pids_limit: 256
     healthcheck:
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8000/health/live"]
-      interval: 15s
       timeout: 5s
-      retries: 5
+      interval: 60s
+      retries: 3
       start_period: 60s
+      start_interval: 2s
     networks: [default]
     restart: unless-stopped
 
@@ -154,6 +155,7 @@ services:
     volumes:
       - nextcloud-data:/var/www/html
       - ./templates/nextcloud/cron.sh:/portcullis/cron.sh:ro
+      - ./templates/nextcloud/sync.php:/portcullis/sync.php:ro
     # search: the fulltextsearch background job indexes new and changed
     # files into nextcloud-search (full-text search on).
     networks: [default, search]
@@ -208,10 +210,11 @@ services:
     # mean security is off, which fails the check.
     healthcheck:
       test: ["CMD-SHELL", "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:9200/ | grep -qx 401"]
-      interval: 10s
       timeout: 5s
-      retries: 12
+      interval: 30s
+      retries: 3
       start_period: 120s
+      start_interval: 2s
     networks: [search]
     restart: unless-stopped
 
@@ -291,10 +294,11 @@ services:
       - nextcloud-mariadb-data:/var/lib/mysql
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
-      interval: 5s
       timeout: 5s
-      retries: 20
-      start_period: 30s
+      interval: 30s
+      retries: 3
+      start_period: 120s
+      start_interval: 2s
     restart: unless-stopped
 
   # PostgreSQL stays on 18 (2026-12-11): Nextcloud 34's (and 35's) system
@@ -319,9 +323,11 @@ services:
       - nextcloud-postgres-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U nextcloud -d nextcloud"]
-      interval: 5s
       timeout: 5s
-      retries: 20
+      interval: 30s
+      retries: 3
+      start_period: 120s
+      start_interval: 2s
     restart: unless-stopped
 
 volumes:
