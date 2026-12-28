@@ -4,13 +4,16 @@
 // group:list, plus one per change), each booting the whole Nextcloud stack.
 // Nextcloud is booted once here (lib/base.php, as cron.php does), then:
 // - not installed, in maintenance or needing a database upgrade: nothing,
-//   exit 3 (cron.sh then skips cron.php too);
+//   exit 3 (cron.sh then skips cron.php too). "Not installed" is read from
+//   config/config.php BEFORE booting, since base.php on a fresh instance
+//   would start the setup path instead;
 // - local accounts (backend Database) still enabled are disabled, so an
 //   account created in the Users page can't keep a usable password;
 // - Nextcloud's "admin" group = the members of the instance's admin group
-//   (PORTCULLIS_ADMIN_GROUP, synced by user_oidc at each SSO login): missing
-//   members are added, and SSO accounts (backend user_oidc) no longer in it
-//   are removed. Local accounts are never made admins by this, nor removed.
+//   (PORTCULLIS_ADMIN_GROUP, synced by user_oidc at each SSO login): its SSO
+//   accounts (backend user_oidc) not yet admins are added, and SSO accounts
+//   no longer in it are removed. Local accounts are never made admins by
+//   this, nor removed.
 // Exit 1 when a step failed (cron.sh logs it); the other step still runs.
 
 declare(strict_types=1);
@@ -19,6 +22,21 @@ $want = getenv('PORTCULLIS_ADMIN_GROUP');
 if ($want === false || $want === '') {
 	fwrite(STDERR, "portcullis: PORTCULLIS_ADMIN_GROUP is not set\n");
 	exit(2);
+}
+
+// Not installed yet (no config.php, or installed => false): exit before
+// base.php. Read in its own scope so $CONFIG stays out of this file's.
+$installed = (static function (): bool {
+	$file = '/var/www/html/config/config.php';
+	if (!is_file($file) || !is_readable($file)) {
+		return false;
+	}
+	$CONFIG = [];
+	include $file;
+	return is_array($CONFIG) && ($CONFIG['installed'] ?? false) === true;
+})();
+if (!$installed) {
+	exit(3);
 }
 
 require_once '/var/www/html/lib/versioncheck.php';
@@ -66,7 +84,7 @@ try {
 	$haveIds = array_map(fn (IUser $u): string => $u->getUID(), array_values($admin->getUsers()));
 	foreach (array_diff($wantIds, $haveIds) as $uid) {
 		$u = $users->get($uid);
-		if ($u !== null) {
+		if ($u !== null && $u->getBackendClassName() === 'user_oidc') {
 			$admin->addUser($u);
 			echo "portcullis: $uid is now a Nextcloud admin\n";
 		}
