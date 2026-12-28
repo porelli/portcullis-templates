@@ -1,6 +1,6 @@
 services:
   nextcloud:
-    image: nextcloud:34.0.7-apache@sha256:36d602920e7bea51b323869acfd1ea0293d9813b15496eab8ccbcb5ff21ae441
+    image: nextcloud:34.0.7-apache@sha256:7a66d41166645d1927cae821f9261c4c0f07e5a9faa3a1d8bd8857bd5a930169
     # The image runs executable *.sh files in
     # /docker-entrypoint-hooks.d/before-starting as www-data after its
     # install/upgrade step, at every start. Install a 0755 copy of the
@@ -145,7 +145,7 @@ services:
     restart: unless-stopped
 
   nextcloud-cron:
-    image: nextcloud:34.0.7-apache@sha256:36d602920e7bea51b323869acfd1ea0293d9813b15496eab8ccbcb5ff21ae441
+    image: nextcloud:34.0.7-apache@sha256:7a66d41166645d1927cae821f9261c4c0f07e5a9faa3a1d8bd8857bd5a930169
     # Background jobs + admin group mapping (see cron.sh).
     user: www-data
     entrypoint: ["/bin/sh", "/portcullis/cron.sh"]
@@ -243,7 +243,7 @@ services:
   # www-data by its numeric id. A long-running service, so a first pass
   # of hours never holds the instance's start.
   nextcloud-search-indexer:
-    image: nextcloud:34.0.7-apache@sha256:36d602920e7bea51b323869acfd1ea0293d9813b15496eab8ccbcb5ff21ae441
+    image: nextcloud:34.0.7-apache@sha256:7a66d41166645d1927cae821f9261c4c0f07e5a9faa3a1d8bd8857bd5a930169
     profiles: [fts]
     user: "33:33"
     security_opt: [no-new-privileges:true]
