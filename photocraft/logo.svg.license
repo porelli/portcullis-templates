@@ -1,0 +1,7 @@
+SPDX-FileCopyrightText: 2026 ArtCraft Team and the PhotoCraft contributors
+SPDX-License-Identifier: MIT OR Apache-2.0
+
+Source: https://github.com/storytold/photocraft/blob/072a1e96fe28c203818ac1e7cf00fcc3ad1ce6c0/assets/app-icon/photocraft-small.svg
+Terms: https://github.com/storytold/photocraft/blob/072a1e96fe28c203818ac1e7cf00fcc3ad1ce6c0/assets/app-icon/LICENSE.txt (original artwork, licensed like the rest of PhotoCraft: MIT OR Apache-2.0)
+Modified: optimised: svgo 4.1.0 --multipass, precision 2. Lossless: the drawing is unchanged (renders pixel-identical, 0 pixels differ at 256 and 64 px).
+Shown only to identify the app; any trademark stays its owner's.

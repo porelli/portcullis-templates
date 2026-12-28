@@ -11,6 +11,9 @@ long_description: |
   PdfCraft is ArtCraft's PDF reader and editor. It is written in Rust and compiled to WebAssembly, so it runs entirely in the browser: documents stay on the person's own device and the server only serves static files.
 
   PdfCraft is an early alpha. Portcullis sign-in and the access group are its only login.
+# Logo: https://github.com/storytold/pdfcraft/blob/958a19d8f0a3d418a2e5f22d94bcd54d2f7681df/assets/app-icon/pdfcraft-small.svg
+# Copyright, licence (MIT OR Apache-2.0) and changes: logo.svg.license; the licence text is in LICENSES/.
+logo: logo.svg
 instances: multi
 
 auth:

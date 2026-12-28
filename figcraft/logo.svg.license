@@ -1,0 +1,7 @@
+SPDX-FileCopyrightText: 2026 ArtCraft Team and the FigCraft contributors
+SPDX-License-Identifier: MIT OR Apache-2.0
+
+Source: https://github.com/storytold/figcraft/blob/65740434d8d753db6ef353f7dc76c609207dfff3/assets/app-icon/figcraft-small.svg
+Terms: https://github.com/storytold/figcraft/blob/65740434d8d753db6ef353f7dc76c609207dfff3/assets/app-icon/LICENSE.txt (original artwork, licensed like the rest of FigCraft: MIT OR Apache-2.0)
+Modified: optimised: svgo 4.1.0 --multipass, precision 2. Lossless: the drawing is unchanged (renders pixel-identical, 0 pixels differ at 256 and 64 px).
+Shown only to identify the app; any trademark stays its owner's.
