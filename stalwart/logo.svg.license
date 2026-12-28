@@ -1,0 +1,8 @@
+SPDX-FileCopyrightText: 2020 Stalwart Labs
+SPDX-License-Identifier: AGPL-3.0-only
+
+Source: https://github.com/stalwartlabs/stalwart/blob/a4e3b1edebb6ed321292b273f7e09c186f39aa1c/img/logo-red.svg
+Terms: https://stalw.art/legal/copyrights
+Modified (where present): editor metadata, upstream comments, the version and xml:space attributes removed; style and CSS
+class properties written as presentation attributes (the logo lint, contract §3). A title element was added. The drawing is unchanged.
+Shown only to identify the app; any trademark stays its owner's.

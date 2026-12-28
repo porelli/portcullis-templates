@@ -11,6 +11,9 @@ long_description: |
   Matrix is an open standard for secure, decentralised chat. This template runs Synapse, the reference homeserver, and Element Web, its browser client: rooms, direct messages, end-to-end encryption and file sharing.
 
   Portcullis signs people in through OpenID Connect, and only members of the access group get an account. Federation with other servers is off unless an admin lists peers.
+# Logo: https://github.com/matrix-org/matrix.org/blob/88ea24fb7df69a6f7bd6d9d6590a9d10c1d2a70a/static/branding/icons/matrix-icon.svg
+# Copyright, licence (LicenseRef-Matrix-Trademark) and changes: logo.svg.license; the licence text is in LICENSES/.
+logo: logo.svg
 instances: multi
 
 auth:

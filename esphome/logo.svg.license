@@ -1,0 +1,7 @@
+SPDX-FileCopyrightText: 2019 ESPHome
+SPDX-License-Identifier: CC-BY-NC-SA-4.0
+
+Source: https://github.com/esphome/esphome.io/blob/a0ea70c657e37901fc6c6cdf39ebe0ec304924d9/public/images/logo.svg
+Modified (where present): editor metadata, upstream comments, the version and xml:space attributes removed; style and CSS
+class properties written as presentation attributes (the logo lint, contract §3). The drawing is unchanged (renders pixel-identical).
+Shown only to identify the app; any trademark stays its owner's.

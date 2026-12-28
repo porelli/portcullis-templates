@@ -1,0 +1,13 @@
+The LibreChat name and logo belong to the LibreChat project. The logo file ships in the LibreChat
+repository (MIT License, "Copyright (c) 2026 LibreChat"), but the project's site terms state that the
+logo is not covered by that licence.
+
+Policy (retrieved 2026-12-28): LibreChat Terms of Service, last updated July 29, 2026,
+https://www.librechat.ai/tos
+
+Relevant clause (section 5, "Use of Documentation Content"):
+- "Trademarks, logos, and brand assets associated with the LibreChat project remain the property of
+  their respective owners and are not licensed under the MIT License. Please do not use them in a
+  manner that could imply endorsement or affiliation without our permission."
+
+Portcullis shows the unmodified logo only to identify the app in its catalog.

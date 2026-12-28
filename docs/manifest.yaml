@@ -10,6 +10,9 @@ long_description: |
   A static documentation site built with Material for MkDocs: Markdown pages turned into a searchable website with navigation.
 
   It is public: anyone can read it, with no sign-in.
+# Logo: https://github.com/squidfunk/mkdocs-material/blob/56b96b4d799174d48d36613d70ffac9b964171cc/src/templates/.icons/logo.svg
+# Copyright, licence (MIT) and changes: logo.svg.license; the licence text is in LICENSES/.
+logo: logo.svg
 instances: multi
 
 auth:

@@ -1,0 +1,7 @@
+SPDX-FileCopyrightText: 2026 ArtCraft Team and the GridCraft contributors
+SPDX-License-Identifier: MIT OR Apache-2.0
+
+Source: https://github.com/storytold/gridcraft/blob/5f7137ca01f4147913f3ddff728e2853d9f9bf3d/assets/app-icon/gridcraft.svg
+Modified (where present): editor metadata, upstream comments, the version and xml:space attributes removed; style and CSS
+class properties written as presentation attributes (the logo lint, contract §3). A title element added. The drawing is unchanged (renders pixel-identical).
+Shown only to identify the app; any trademark stays its owner's.

@@ -1,0 +1,8 @@
+SPDX-FileCopyrightText: 2016-2024 Nextcloud GmbH
+SPDX-License-Identifier: LicenseRef-Nextcloud-Trademark
+
+Source: https://github.com/nextcloud/server/blob/f2afccfd569b7c6de0234514a321409dc238dc2a/core/img/favicon.svg
+Terms: https://nextcloud.com/trademarks/
+Modified (where present): editor metadata, upstream comments, the version and xml:space attributes removed; style and CSS
+class properties written as presentation attributes (the logo lint, contract §3). The drawing is unchanged (renders pixel-identical).
+Shown only to identify the app; any trademark stays its owner's.

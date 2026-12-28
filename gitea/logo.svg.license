@@ -1,0 +1,7 @@
+SPDX-FileCopyrightText: 2016 The Gitea Authors
+SPDX-License-Identifier: MIT
+
+Source: https://github.com/go-gitea/gitea/blob/f8a668ab0c098476a47b9d96fb061fa31fec78ef/assets/logo.svg
+Modified (where present): editor metadata, upstream comments, the version and xml:space attributes removed; style and CSS
+class properties written as presentation attributes (the logo lint, contract §3). The drawing is unchanged.
+Shown only to identify the app; any trademark stays its owner's.

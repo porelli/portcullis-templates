@@ -1,0 +1,12 @@
+LiteLLM and the LiteLLM logo belong to Berrie AI Incorporated ("© 2026 Berrie AI Incorporated.
+All rights reserved." on litellm.ai).
+
+Policy (retrieved 2026-12-28): LiteLLM brand assets, https://www.litellm.ai/brand-assets
+
+Relevant clauses:
+- Monogram: "Compact mark. App icons, favicons, social avatars, UI elements and small digital placements."
+- Contrast: "Blue logo on white or light backgrounds."
+- "Don't alter it: No stretching, squashing, rotating, recoloring, outlines, shadows or other effects.
+  Use the files as they are."
+
+Portcullis shows the unmodified logo only to identify the app in its catalog.

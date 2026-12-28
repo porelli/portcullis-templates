@@ -1,0 +1,9 @@
+SPDX-FileCopyrightText: 2026 NetBird GmbH
+SPDX-License-Identifier: LicenseRef-Netbird-Trademark
+
+Source: https://netbird.io/media/press/netbird-logomark-orange.svg (Netbird press kit, retrieved 2026-12-28)
+Terms: https://netbird.io/press
+Modified (where present): editor metadata, upstream comments, the version and xml:space attributes removed; style and CSS
+class properties written as presentation attributes (the logo lint, contract §3). The role and aria-label attributes of
+the root were removed (the title stays). The drawing is unchanged (renders pixel-identical).
+Shown only to identify the app; any trademark stays its owner's.

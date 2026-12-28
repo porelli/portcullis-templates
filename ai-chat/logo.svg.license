@@ -1,0 +1,9 @@
+SPDX-FileCopyrightText: 2024 LibreChat
+SPDX-License-Identifier: LicenseRef-LibreChat-Trademark
+
+Source: https://github.com/danny-avila/LibreChat/blob/8f20fb28e549949b05e8b164d8a504bc14c0951a/client/public/assets/logo.svg
+Terms: https://www.librechat.ai/tos (section 5)
+Modified (where present): editor metadata, upstream comments, the version and xml:space attributes removed; style and CSS
+class properties written as presentation attributes (the logo lint, contract §3). Three hidden (display none) paths and the
+unused xlink namespace removed. The drawing is unchanged (renders pixel-identical).
+Shown only to identify the app; any trademark stays its owner's.

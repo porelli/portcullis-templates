@@ -1,0 +1,12 @@
+SPDX-FileCopyrightText: 2005 Esther Brunner, 2026 the DokuWiki developers
+SPDX-License-Identifier: GPL-2.0-only
+
+Source: https://github.com/dokuwiki/dokuwiki/blob/b54fc5824810f2709b1221caf784143874a10a3d/lib/tpl/dokuwiki/images/logo.svg
+Terms: https://www.dokuwiki.org/logo ("The logo is licensed under GPL like the rest of DokuWiki.")
+Modified (where present): editor metadata, upstream comments, the version and xml:space attributes removed; style and CSS
+class properties written as presentation attributes (the logo lint, contract §3). Upstream's file is responsive: its
+@media/@container rules and the rules scoped to the sz-md/sz-sm/sz-xs classes switch to simplified drawings at 96 px
+and below. Those rules, the simplified drawings they show (hidden at full size) and the role and container-type
+attributes were removed, so this file always shows the full-size drawing. The full-size drawing is unchanged
+(renders pixel-identical).
+Shown only to identify the app; any trademark stays its owner's.

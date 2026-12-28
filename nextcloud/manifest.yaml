@@ -14,6 +14,9 @@ long_description: |
   With AI support on, an MCP server lets people's AI assistants work with their files, calendars and contacts.
 
   Optional full-text search (a setup choice, off by default) finds files by what they contain, not just their names, and only files the person can open. It runs an Elasticsearch server next to Nextcloud (about 1.5 GiB more memory while on). Elasticsearch is under the Elastic License 2.0: free to run for yourself, but source-available rather than open source.
+# Logo: https://github.com/nextcloud/server/blob/f2afccfd569b7c6de0234514a321409dc238dc2a/core/img/favicon.svg
+# Copyright, licence (LicenseRef-Nextcloud-Trademark) and changes: logo.svg.license; the licence text is in LICENSES/.
+logo: logo.svg
 instances: multi
 
 auth:

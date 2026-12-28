@@ -1,0 +1,7 @@
+SPDX-FileCopyrightText: 2026 ArtCraft Team and the DeckCraft contributors
+SPDX-License-Identifier: MIT OR Apache-2.0
+
+Source: https://github.com/storytold/deckcraft/blob/322d85074e07aef96e297e3d0505e26fc5a645e8/assets/app-icon/hicolor/scalable/apps/ai.storyteller.deckcraft.svg
+Modified (where present): editor metadata, upstream comments, the version and xml:space attributes removed; style and CSS
+class properties written as presentation attributes (the logo lint, contract §3). A title element added. The drawing is unchanged (renders pixel-identical).
+Shown only to identify the app; any trademark stays its owner's.

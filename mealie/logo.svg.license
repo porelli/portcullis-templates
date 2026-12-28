@@ -1,0 +1,8 @@
+SPDX-FileCopyrightText: 2022 The Mealie contributors
+SPDX-License-Identifier: AGPL-3.0-only
+
+Source: https://github.com/mealie-recipes/mealie/blob/d3e41582ae7e7c2fdcfa53fbdaefbbf8cce481a7/frontend/public/icons/safari-pinned-tab.svg
+Modified (where present): editor metadata, upstream comments, the version and xml:space attributes removed; style and CSS
+class properties written as presentation attributes (the logo lint, contract §3). The DOCTYPE and the potrace metadata
+element were removed. The drawing is unchanged (renders pixel-identical).
+Shown only to identify the app; any trademark stays its owner's.

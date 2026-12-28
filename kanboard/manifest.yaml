@@ -10,6 +10,9 @@ long_description: |
   Kanboard is a minimalist Kanban project management tool: boards with columns and swimlanes, tasks with subtasks, due dates and comments, and simple analytics.
 
   Portcullis signs people in and passes their username to Kanboard, which creates their account on first sign-in.
+# Logo: https://github.com/kanboard/kanboard/blob/a88788f3fca9a30c0373a0e4a21a2318c1ee4b4c/assets/img/inkscape-optimized-icon.svg
+# Copyright, licence (MIT) and changes: logo.svg.license; the licence text is in LICENSES/.
+logo: logo.svg
 instances: multi
 
 auth:

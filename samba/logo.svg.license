@@ -1,0 +1,8 @@
+SPDX-FileCopyrightText: 2010 The Samba Team
+SPDX-License-Identifier: LicenseRef-Samba-Trademark
+
+Source: https://www.samba.org/samba/images/samba_logo_2010_grey.svg (retrieved 2026-12-28; Last-Modified 2016-10-20)
+Terms: LICENSES/LicenseRef-Samba-Trademark.txt (no logo licence or trademark policy published)
+Modified (where present): editor metadata, upstream comments, the version and xml:space attributes removed; style and CSS
+class properties written as presentation attributes (the logo lint, contract §3). A viewBox equal to the width and height was added, and a title element. The drawing is unchanged.
+Shown only to identify the app; any trademark stays its owner's.

@@ -13,6 +13,9 @@ long_description: |
   Portcullis signs people in through OpenID Connect, its only sign-in. Members of the access group can sign in, and members of the admin group are Home Assistant administrators.
 
   With AI support on, Home Assistant's MCP server integration lets people's AI assistants control the exposed devices.
+# Logo: https://github.com/home-assistant/assets/blob/557331a847ba4d9b91d29a12b2951ea078c896d7/logo/home-assistant-logo.zip (home-assistant-logomark-color-on-light.svg)
+# Copyright, licence (CC-BY-NC-SA-4.0) and changes: logo.svg.license; the licence text is in LICENSES/.
+logo: logo.svg
 instances: multi
 
 auth:

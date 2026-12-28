@@ -1,0 +1,7 @@
+SPDX-FileCopyrightText: 2026 Adguard Software Ltd
+SPDX-License-Identifier: GPL-3.0-only
+
+Source: https://github.com/AdguardTeam/AdGuardHome/blob/6da9aec3b54d59fa7f2dad2027e26fae820c9700/client_v2/public/assets/favicon.svg
+Modified (where present): editor metadata, upstream comments, the version and xml:space attributes removed; style and CSS
+class properties written as presentation attributes (the logo lint, contract §3). The drawing is unchanged (renders pixel-identical).
+Shown only to identify the app; any trademark stays its owner's.

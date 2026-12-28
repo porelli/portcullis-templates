@@ -10,6 +10,9 @@ long_description: |
   CloudBeaver is DBeaver's web-based database manager. It connects to PostgreSQL, MySQL, MariaDB, SQLite and other databases, and lets people browse schemas, edit data and run SQL from the browser.
 
   Portcullis signs people in and passes their username to CloudBeaver, which creates their account. Roles and database connections are managed inside CloudBeaver.
+# Logo: https://github.com/dbeaver/cloudbeaver/blob/45329334f3b0f33c1b21a1e954f12f8516ce42bf/webapp/packages/core-app/public/favicon.svg
+# Copyright, licence (Apache-2.0) and changes: logo.svg.license; the licence text is in LICENSES/.
+logo: logo.svg
 instances: multi
 
 auth:

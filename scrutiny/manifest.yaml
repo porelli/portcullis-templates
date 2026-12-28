@@ -10,6 +10,9 @@ long_description: |
   Scrutiny monitors hard drives and SSDs through their S.M.A.R.T. data. Its dashboard shows each disk's health, temperature and history, judged against failure rates seen in real drives, and it can send alerts.
 
   Portcullis sign-in and the access group protect the dashboard. Scrutiny has no users of its own, so every member has full access.
+# Logo: https://github.com/AnalogJ/scrutiny/blob/8482272d45aaf4a6a32a1585b03e07a3c79a0682/webapp/frontend/src/assets/images/logo/scrutiny-logo-dark.svg
+# Copyright, licence (CC-BY-3.0 AND MIT) and changes: logo.svg.license; the licence text is in LICENSES/.
+logo: logo.svg
 instances: multi
 
 auth:

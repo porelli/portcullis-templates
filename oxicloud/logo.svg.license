@@ -1,0 +1,7 @@
+SPDX-FileCopyrightText: 2025 OxiCloud Contributors
+SPDX-License-Identifier: MIT
+
+Source: https://github.com/AtalayaLabs/OxiCloud/blob/54639d466af20334e1bab38d39133b3df14ab16e/frontend/static/logo/logo-plain.svg
+Modified (where present): editor metadata, upstream comments, the version and xml:space attributes removed; style and CSS
+class properties written as presentation attributes (the logo lint, contract §3). A title element was added. The drawing is unchanged.
+Shown only to identify the app; any trademark stays its owner's.

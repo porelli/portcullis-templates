@@ -10,6 +10,9 @@ long_description: |
   Firefly III is a personal finance manager based on double-entry bookkeeping. It tracks accounts, income and expenses, budgets, categories, bills and piggy banks, and has rules for automatic categorisation and an API for importers.
 
   Portcullis signs people in and passes their username to Firefly III, which creates their account on first sign-in.
+# Logo: https://github.com/firefly-iii/docs/blob/9cfdd883c2a2b6e66050d6569faf5cab0bca7df7/docs/docs/images/explanation/more-information/logo/logo.svg
+# Copyright, licence (CC-BY-SA-4.0) and changes: logo.svg.license; the licence text is in LICENSES/.
+logo: logo.svg
 instances: multi
 
 auth:

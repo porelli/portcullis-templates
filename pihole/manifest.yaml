@@ -10,6 +10,9 @@ long_description: |
   Pi-hole is a DNS sinkhole that blocks ads and trackers for every device on the network. It filters queries with blocklists and shows a query log and statistics.
 
   Portcullis sign-in and the access group are the only login to the web interface. Pi-hole has no roles, so every member is a full administrator.
+# Logo: https://github.com/pi-hole/graphics/blob/6e9d354cd452a3df7bbace9da3a9501ef354a099/Vortex/Vortex.svg
+# Copyright, licence (MIT) and changes: logo.svg.license; the licence text is in LICENSES/.
+logo: logo.svg
 resources:
   min_memory_mib: 512
   min_disk_gib: 2

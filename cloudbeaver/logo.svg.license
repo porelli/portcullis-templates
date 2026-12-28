@@ -1,0 +1,8 @@
+SPDX-FileCopyrightText: 2020 DBeaver Corp
+SPDX-License-Identifier: Apache-2.0
+
+Source: https://github.com/dbeaver/cloudbeaver/blob/45329334f3b0f33c1b21a1e954f12f8516ce42bf/webapp/packages/core-app/public/favicon.svg
+Modified (where present): editor metadata, upstream comments, the version and xml:space attributes removed; style and CSS
+class properties written as presentation attributes (the logo lint, contract §3). The root id and data-name attributes removed.
+The drawing is unchanged (renders pixel-identical).
+Shown only to identify the app; any trademark stays its owner's.

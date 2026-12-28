@@ -1,0 +1,7 @@
+SPDX-FileCopyrightText: 2022 The motionEye contributors
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Source: https://github.com/motioneye-project/motioneye/blob/601bcfb8cd7066f04e001d51bb8de2d7db892682/logo/logo-simple.svg
+Modified (where present): editor metadata, upstream comments, the version and xml:space attributes removed; style and CSS
+class properties written as presentation attributes (the logo lint, contract §3). The drawing is unchanged (renders pixel-identical).
+Shown only to identify the app; any trademark stays its owner's.

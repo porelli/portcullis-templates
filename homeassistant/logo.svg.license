@@ -1,0 +1,8 @@
+SPDX-FileCopyrightText: 2023 Open Home Foundation
+SPDX-License-Identifier: CC-BY-NC-SA-4.0
+
+Source: https://github.com/home-assistant/assets/blob/557331a847ba4d9b91d29a12b2951ea078c896d7/logo/home-assistant-logo.zip (member home-assistant-logomark-color-on-light.svg)
+Terms: https://contributors.home-assistant.io/brand/name-and-logo/ (not for commercial use without the foundation's written permission)
+Modified (where present): editor metadata, upstream comments, the version and xml:space attributes removed; style and CSS
+class properties written as presentation attributes (the logo lint, contract §3). A title element was added. The drawing is unchanged.
+Shown only to identify the app; any trademark stays its owner's.
