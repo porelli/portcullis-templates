@@ -173,10 +173,11 @@ services:
     healthcheck:
       # Password via MYSQL_PWD (from the container env), never on argv.
       test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysqladmin ping -h localhost -uguacamole"]
-      interval: 10s
       timeout: 5s
-      retries: 10
-      start_period: 30s
+      interval: 30s
+      retries: 3
+      start_period: 120s
+      start_interval: 2s
     volumes:
       - guacamole-db-data:/var/lib/mysql
       - guacamole-initdb:/docker-entrypoint-initdb.d:ro

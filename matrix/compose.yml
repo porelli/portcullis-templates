@@ -121,10 +121,11 @@ services:
     # routes nothing before), never the image's sample config.
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8080/config.json | cmp -s - /tmp/portcullis-element/config.json"]
-      interval: 15s
       timeout: 5s
+      interval: 60s
       retries: 3
-      start_period: 10s
+      start_period: 60s
+      start_interval: 2s
     networks:
       - default
       - portcullis-proxy
@@ -161,9 +162,11 @@ services:
     shm_size: 128mb
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U synapse -d synapse"]
-      interval: 10s
       timeout: 5s
-      retries: 10
+      interval: 30s
+      retries: 3
+      start_period: 120s
+      start_interval: 2s
     volumes:
       - matrix-db-data:/var/lib/postgresql
     restart: unless-stopped

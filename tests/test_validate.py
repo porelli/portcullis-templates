@@ -1305,6 +1305,45 @@ class TestWorkerTmpfs(Case):
             self.assertEqual(v.ram_in_bytes(s), n, s)
 
 
+class TestHealthcheckCadence(Case):
+    """Every healthcheck is a docker exec: at least 30 s apart once healthy,
+    a fast start through start_period + start_interval."""
+
+    NET = "    networks:\n      - default\n      - portcullis-proxy"
+
+    def hc_case(self, body: str) -> List[str]:
+        self.run_template()
+        self.rewrite_compose(self.NET, "    healthcheck:\n      test: [\"CMD\", \"true\"]\n" + body + self.NET)
+        return self.recheck()
+
+    def test_accepted(self) -> None:
+        self.assertClean(self.hc_case("      interval: 30s\n      start_period: 60s\n      start_interval: 2s\n"))
+        self.assertClean(self.hc_case("      interval: 1m\n      retries: 3\n"))
+        self.assertClean(self.hc_case(""))
+
+    def test_refused(self) -> None:
+        for body, needle in (
+            ("      interval: 10s\n", "interval 10s is below 30s"),
+            ("      interval: ${X:-30s}\n", "is not a literal duration"),
+            ("      interval: 30s\n      start_interval: 2s\n", "start_interval without a start_period"),
+            ("      interval: 30s\n      start_period: 60s\n      start_interval: 1m\n", "is longer than interval"),
+            ("      interval: 30s\n      start_period: 60s\n      start_interval: soon\n", "start_interval 'soon' is not"),
+        ):
+            with self.subTest(body=body):
+                self.assertError(self.hc_case(body), needle)
+
+    def test_disabled_ignored(self) -> None:
+        self.run_template()
+        self.rewrite_compose(self.NET, "    healthcheck:\n      disable: true\n      interval: 5s\n" + self.NET)
+        self.assertClean(self.recheck())
+
+    def test_compose_seconds(self) -> None:
+        for s, n in (("30s", 30), ("1m30s", 90), ("1h", 3600), ("500ms", 0.5), ("2s", 2)):
+            self.assertEqual(v.compose_seconds(s), n, s)
+        for s in ("", "30", "soon", None, "${X}"):
+            self.assertIsNone(v.compose_seconds(s), s)
+
+
 class TestNotesMarkdown(Case):
     """auth.notes is Markdown and may hold no raw HTML (contract §3)."""
 

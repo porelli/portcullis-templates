@@ -58,6 +58,16 @@ services:
       # never selects the account.
       AUTHENTICATION_GUARD_HEADER: HTTP_X_FORWARDED_USER
       AUTHENTICATION_GUARD_EMAIL: HTTP_X_FORWARDED_EMAIL
+    # The image's own check (php-fpm's ping through nginx, /healthcheck)
+    # every 60 s instead of the image's 5 s: each run is a docker exec.
+    # 2 s while it starts, so Traefik routes it as soon as it answers.
+    healthcheck:
+      test: ["CMD", "curl", "--silent", "--show-error", "--fail", "-o", "/dev/null", "http://localhost:8080/healthcheck"]
+      interval: 60s
+      timeout: 3s
+      retries: 3
+      start_period: 300s
+      start_interval: 2s
     depends_on:
       - firefly-db
     volumes:

@@ -22,6 +22,7 @@ DIR="$(dirname "$COMPOSE")"
 MANIFEST="$DIR/manifest.yaml"
 SETUP="$DIR/setup.sh"
 CRON="$DIR/cron.sh"
+SYNC="$DIR/sync.php"
 
 # Traefik routing enabled
 if grep -q 'traefik.enable.*true' "$COMPOSE"; then
@@ -104,7 +105,7 @@ fi
 assert_compose_setting "$COMPOSE" NEXTCLOUD_ADMIN_USER nc-breakglass
 
 # Admin group mapping only touches SSO accounts
-if grep -q 'group:adduser admin' "$CRON" && grep -q '"backend":"user_oidc"' "$CRON" && grep -q 'disable_local_accounts' "$CRON"; then
+if grep -q '/portcullis/sync.php' "$CRON" && grep -q "addUser" "$SYNC" && grep -q "=== 'user_oidc'" "$SYNC" && grep -q "=== 'Database'" "$SYNC"; then
   pass "cron.sh maps the admin group to Nextcloud admins (SSO accounts only) and disables local accounts"
 else
   fail "cron.sh admin mapping missing"

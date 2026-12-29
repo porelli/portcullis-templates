@@ -28,10 +28,11 @@ services:
           http://127.0.0.1:3000/graphql) &&
           echo "$$out" | grep -q '"key":"portcullis"' &&
           ! echo "$$out" | grep -q '"key":"local"'
-      interval: 10s
       timeout: 5s
+      interval: 60s
       retries: 3
-      start_period: 30s
+      start_period: 300s
+      start_interval: 2s
     networks:
       - default
       - portcullis-proxy

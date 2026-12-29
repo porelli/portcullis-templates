@@ -119,10 +119,11 @@ services:
           http://cloudbeaver:8978/api/gql) &&
           printf '%s' "$$r" | grep -Eq '"configurationMode" *: *false' &&
           printf '%s' "$$r" | grep -Eq '"anonymousAccessEnabled" *: *false'
-      interval: 15s
       timeout: 10s
+      interval: 60s
       retries: 3
       start_period: 180s
+      start_interval: 2s
     networks:
       - default
       - portcullis-proxy
