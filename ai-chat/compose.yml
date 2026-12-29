@@ -162,11 +162,16 @@ services:
     volumes:
       - mongodb-data:/data/db
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--norc", "--eval", "db.adminCommand('ping').ok"]
-      interval: 10s
+      # A TCP connect to mongod on the container's own address, not mongosh
+      # (a Node start, ~1.5 s CPU, which also timed out on a busy host). The
+      # entrypoint's first-run server (creating the root user) listens on
+      # 127.0.0.1 only, so this passes only once the real server is up.
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/$$(hostname)/27017'"]
       timeout: 5s
-      retries: 12
-      start_period: 30s
+      interval: 30s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     networks:
       - default
     restart: unless-stopped

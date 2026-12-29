@@ -1305,6 +1305,45 @@ class TestWorkerTmpfs(Case):
             self.assertEqual(v.ram_in_bytes(s), n, s)
 
 
+class TestHealthcheckCadence(Case):
+    """Every healthcheck is a docker exec: at least 30 s apart once healthy,
+    a fast start through start_period + start_interval."""
+
+    NET = "    networks:\n      - default\n      - portcullis-proxy"
+
+    def hc_case(self, body: str) -> List[str]:
+        self.run_template()
+        self.rewrite_compose(self.NET, "    healthcheck:\n      test: [\"CMD\", \"true\"]\n" + body + self.NET)
+        return self.recheck()
+
+    def test_accepted(self) -> None:
+        self.assertClean(self.hc_case("      interval: 30s\n      start_period: 60s\n      start_interval: 2s\n"))
+        self.assertClean(self.hc_case("      interval: 1m\n      retries: 3\n"))
+        self.assertClean(self.hc_case(""))
+
+    def test_refused(self) -> None:
+        for body, needle in (
+            ("      interval: 10s\n", "interval 10s is below 30s"),
+            ("      interval: ${X:-30s}\n", "is not a literal duration"),
+            ("      interval: 30s\n      start_interval: 2s\n", "start_interval without a start_period"),
+            ("      interval: 30s\n      start_period: 60s\n      start_interval: 1m\n", "is longer than interval"),
+            ("      interval: 30s\n      start_period: 60s\n      start_interval: soon\n", "start_interval 'soon' is not"),
+        ):
+            with self.subTest(body=body):
+                self.assertError(self.hc_case(body), needle)
+
+    def test_disabled_ignored(self) -> None:
+        self.run_template()
+        self.rewrite_compose(self.NET, "    healthcheck:\n      disable: true\n      interval: 5s\n" + self.NET)
+        self.assertClean(self.recheck())
+
+    def test_compose_seconds(self) -> None:
+        for s, n in (("30s", 30), ("1m30s", 90), ("1h", 3600), ("500ms", 0.5), ("2s", 2)):
+            self.assertEqual(v.compose_seconds(s), n, s)
+        for s in ("", "30", "soon", None, "${X}"):
+            self.assertIsNone(v.compose_seconds(s), s)
+
+
 class TestNotesMarkdown(Case):
     """auth.notes is Markdown and may hold no raw HTML (contract §3)."""
 
@@ -6383,9 +6422,28 @@ class TestLogo(CatalogCase):
         self.rewrite_manifest("instances: multi\n", "logo: logo.svg\ninstances: multi\n")
         self.assertError(self.recheck(), "logo: file not found")
 
-    def test_over_64k(self) -> None:
-        big = SVG_OK.replace("</svg>", "<desc>" + "x" * (64 << 10) + "</desc></svg>").encode()
-        self.assertError(self.manifest_with("logo: logo.svg", logo_files(big)), "logo: over 64 KiB")
+    def test_over_256k(self) -> None:
+        big = SVG_OK.replace("</svg>", "<desc>" + "x" * (256 << 10) + "</desc></svg>").encode()
+        self.assertError(self.manifest_with("logo: logo.svg", logo_files(big)), "logo: over 256 KiB")
+
+    def test_size_cap_boundary(self) -> None:
+        # The cap is 256 KiB (262144 bytes), inclusive: 256 KiB - 1 and
+        # exactly 256 KiB pass, one byte more is refused.
+        self.assertEqual(v.svgsafe.MAX_BYTES, 262144)
+
+        def sized(n: int) -> bytes:
+            b = SVG_OK.replace("</svg>", " " * (n - len(SVG_OK)) + "</svg>").encode()
+            self.assertEqual(len(b), n)
+            return b
+
+        for n in (v.svgsafe.MAX_BYTES - 1, v.svgsafe.MAX_BYTES):
+            with self.subTest(n=n):
+                self.assertIsNone(v.svgsafe.check(sized(n)))
+                self.tearDown_dir()
+                self.assertClean(self.manifest_with("logo: logo.svg", logo_files(sized(n))))
+        self.assertEqual(v.svgsafe.check(sized(v.svgsafe.MAX_BYTES + 1)), "over 256 KiB")
+        self.tearDown_dir()
+        self.assertError(self.manifest_with("logo: logo.svg", logo_files(sized(v.svgsafe.MAX_BYTES + 1))), "logo: over 256 KiB")
 
     def test_vectors(self) -> None:
         import base64

@@ -862,6 +862,17 @@ vpn:
   because that is all the Hub writes. Use `$$VAR` for variables the container
   shell should expand.
 - **No** `ports:`, `build:`, `container_name:` or `env_file:`.
+- **Healthchecks.** Each check is a `docker exec`, which costs about a
+  quarter of a CPU second on a small server, so keep them cheap and rare:
+  `interval: 30s` at least (60s for a service nothing waits for with
+  `depends_on: condition: service_healthy`), plus a `start_period` that
+  covers a normal start and `start_interval: 2s`, so the service still turns
+  healthy (and Traefik routes it) within seconds of starting. Compose
+  refuses `start_interval` without a `start_period`; it needs Docker Engine
+  25 or later, and the Hub drops it on rootless Podman instances. Prefer a
+  plain HTTP or TCP probe over a client that boots a runtime (`mongosh`,
+  `occ`, a JVM CLI), and override an image's own `HEALTHCHECK` when it runs
+  more often than this.
 
 ## Running on a worker
 

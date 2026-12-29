@@ -31,9 +31,11 @@ services:
     command: [redis-server, --save, "", --appendonly, "no"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
       timeout: 5s
-      retries: 5
+      interval: 30s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     restart: unless-stopped
 
   # The accounts database (mysql:lts, MySQL 9.7; upstream's accounts code has
@@ -56,10 +58,11 @@ services:
       # Over TCP: the first start runs a temporary server on the socket only.
       # The password in mysqladmin's environment, never its argv.
       test: ["CMD-SHELL", "MYSQL_PWD=$${MYSQL_ROOT_PASSWORD} mysqladmin ping -h 127.0.0.1 --protocol=tcp -uroot --silent"]
-      start_period: 30s
-      interval: 10s
       timeout: 5s
-      retries: 10
+      interval: 30s
+      retries: 3
+      start_period: 120s
+      start_interval: 2s
     restart: unless-stopped
 
   # One-shot, every start: the least-privilege database users of the
@@ -421,10 +424,11 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:9000/__heartbeat__').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
-      start_period: 300s
-      interval: 15s
       timeout: 10s
-      retries: 5
+      interval: 30s
+      retries: 3
+      start_period: 300s
+      start_interval: 2s
     # fxa-gate calls it as fxa-auth-internal (a name only this instance's
     # default network has); the alias Service on Kubernetes carries the port.
     expose: ["9000"]
@@ -499,10 +503,11 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:3030/__heartbeat__').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
-      start_period: 300s
-      interval: 15s
       timeout: 10s
-      retries: 5
+      interval: 30s
+      retries: 3
+      start_period: 300s
+      start_interval: 2s
     expose: ["3030"]
     networks:
       default:
@@ -570,10 +575,11 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:1111/__heartbeat__').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
-      start_period: 300s
-      interval: 15s
       timeout: 10s
-      retries: 5
+      interval: 30s
+      retries: 3
+      start_period: 300s
+      start_interval: 2s
     expose: ["1111"]
     networks:
       default:
@@ -619,10 +625,11 @@ services:
       - ./certs/ca-bundle.crt:/etc/ssl/certs/portcullis-ca-bundle.crt:ro
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:1113/__heartbeat__').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
-      start_period: 300s
-      interval: 15s
       timeout: 10s
-      retries: 5
+      interval: 60s
+      retries: 3
+      start_period: 300s
+      start_interval: 2s
     restart: unless-stopped
 
   # Serves the avatars (/img/ of the profile host, prefix stripped).
@@ -664,10 +671,11 @@ services:
       - ./certs/ca-bundle.crt:/etc/ssl/certs/portcullis-ca-bundle.crt:ro
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:1112/a/00000000000000000000000000000000').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
-      start_period: 300s
-      interval: 15s
       timeout: 10s
-      retries: 5
+      interval: 30s
+      retries: 3
+      start_period: 300s
+      start_interval: 2s
     expose: ["1112"]
     networks:
       default:
@@ -1126,9 +1134,11 @@ services:
       - firefox-sync-fxa-db-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U firefoxsync -d firefoxsync"]
-      interval: 5s
       timeout: 5s
-      retries: 20
+      interval: 30s
+      retries: 3
+      start_period: 120s
+      start_interval: 2s
     restart: unless-stopped
 
   # The only service on portcullis-proxy: a Traefik-only nginx (the

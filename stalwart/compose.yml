@@ -172,10 +172,11 @@ services:
       resolver: {condition: service_started}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/healthz/live"]
-      interval: 15s
       timeout: 5s
-      retries: 5
+      interval: 60s
+      retries: 3
       start_period: 60s
+      start_interval: 2s
     mem_limit: 1g
     pids_limit: 256
     restart: unless-stopped
@@ -216,10 +217,11 @@ services:
       bootstrap: {condition: service_completed_successfully}
     healthcheck:
       test: ["CMD", "mailctl", "healthcheck"]
-      interval: 10s
       timeout: 5s
+      interval: 60s
       retries: 3
-      start_period: 10s
+      start_period: 60s
+      start_interval: 2s
     mem_limit: 256m
     pids_limit: 128
     restart: unless-stopped
@@ -259,10 +261,11 @@ services:
       bootstrap: {condition: service_completed_successfully}
     healthcheck:
       test: ["CMD", "mailctl", "admin-view", "healthcheck"]
-      interval: 15s
       timeout: 5s
+      interval: 60s
       retries: 3
-      start_period: 10s
+      start_period: 60s
+      start_interval: 2s
     mem_limit: 64m
     pids_limit: 64
     restart: unless-stopped
@@ -288,10 +291,11 @@ services:
     healthcheck:
       # -p before the server operand (drill stops at the first operand).
       test: ["CMD", "drill-hc", "-p", "5353", "@127.0.0.1", "dnssec.works"]
-      interval: 15s
       timeout: 5s
+      interval: 60s
       retries: 3
-      start_period: 10s
+      start_period: 60s
+      start_interval: 2s
     mem_limit: 128m
     pids_limit: 64
     restart: unless-stopped

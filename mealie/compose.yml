@@ -156,9 +156,11 @@ services:
       - mealie-db-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U mealie -d mealie"]
-      interval: 5s
       timeout: 5s
-      retries: 20
+      interval: 30s
+      retries: 3
+      start_period: 120s
+      start_interval: 2s
     restart: unless-stopped
 
 volumes:
