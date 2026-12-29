@@ -1,0 +1,7 @@
+SPDX-FileCopyrightText: 2022 FUTO
+SPDX-License-Identifier: AGPL-3.0-only
+
+Source: https://github.com/immich-app/immich/blob/2de9a92fba52ee20795a4b03a9ffad5d129a5aa9/design/immich-logo.svg
+Modified (where present): editor metadata, upstream comments, the version and xml:space attributes removed; style and CSS
+class properties written as presentation attributes (the logo lint, contract §3). A title element was added. The drawing is unchanged.
+Shown only to identify the app; any trademark stays its owner's.

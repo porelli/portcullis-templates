@@ -1,0 +1,7 @@
+SPDX-FileCopyrightText: 2026 ArtCraft Team and the WordCraft contributors
+SPDX-License-Identifier: MIT OR Apache-2.0
+
+Source: https://github.com/storytold/wordcraft/blob/435194f7c2f1ed009e9ada47bdcf7b4780807c60/assets/app-icon/wordcraft.svg
+Modified (where present): editor metadata, upstream comments, the version and xml:space attributes removed; style and CSS
+class properties written as presentation attributes (the logo lint, contract §3). A title element added. The drawing is unchanged (renders pixel-identical).
+Shown only to identify the app; any trademark stays its owner's.

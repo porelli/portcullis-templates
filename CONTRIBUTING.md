@@ -103,15 +103,19 @@ Reference docs:
    ```
    - `long_description` follows the `auth.notes` rules above and never
      repeats them: the Marketplace's detail drawer shows both.
-   - Add a `logo.svg` only when the project publishes an SVG logo under
-     terms that allow redistribution, and its trademark terms allow showing
-     it to identify the app. Copy it unchanged from the project's
-     repository at a commit; write CSS styles as presentation attributes
-     (`fill="…"`) if `tests/svgsafe.py` refuses them. Next to it, add a
-     REUSE sidecar `logo.svg.license` (`SPDX-FileCopyrightText`,
+   - Add the project's official `logo.svg` unless its own licence or
+     trademark terms explicitly forbid showing it to identify the app in a
+     catalog (terms against modification or implied endorsement don't
+     forbid it: follow them). Take the original mark from the project's
+     repository at a commit, or its press kit / brand page, never a
+     third-party redraw; write CSS styles as presentation attributes
+     (`fill="…"`) if `tests/svgsafe.py` refuses them, and keep the
+     rendering pixel-identical. Next to it, add a REUSE sidecar
+     `logo.svg.license` (`SPDX-FileCopyrightText`,
      `SPDX-License-Identifier`, `Source:` with the commit URL, and what you
-     changed), the licence text in `LICENSES/<identifier>.txt`, and a line
-     in `CHANGELOG.md`. Without a logo the emoji `icon` is shown.
+     changed), the licence text in `LICENSES/<identifier>.txt` (a logo with
+     brand terms only: `LicenseRef-<Project>-Trademark` naming the terms),
+     and a line in `CHANGELOG.md`. Without a logo the emoji `icon` is shown.
 5. **Write `compose.yml`** following the [rules](#compose-rules) below.
 6. **Pin the images** by version tag and digest (see [Images](#images)).
 7. **Add the directory to `.github/dependabot.yml`** (docker-compose

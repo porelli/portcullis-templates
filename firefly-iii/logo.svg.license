@@ -1,0 +1,11 @@
+SPDX-FileCopyrightText: 2023 James Cole (logo designed by Cherie Woo)
+SPDX-License-Identifier: CC-BY-SA-4.0
+
+Source: https://github.com/firefly-iii/docs/blob/9cfdd883c2a2b6e66050d6569faf5cab0bca7df7/docs/docs/images/explanation/more-information/logo/logo.svg
+Terms: https://docs.firefly-iii.org/explanation/more-information/logo/ ("Use the logo to refer to Firefly III and the associated tools.")
+Modified (where present): editor metadata, upstream comments, the version and xml:space attributes removed; style and CSS
+class properties written as presentation attributes (the logo lint, contract §3). The XML declaration, DOCTYPE and the
+unused xlink namespace removed. Upstream's file has no viewBox or size (it draws at x 695-1132, y 135-782 of an
+unsized canvas); viewBox="695.2 134.6 436.2 647.2" was added, the drawing's bounding box, which matches the framing
+of upstream's logo.png (1363x2022) next to it. The drawing is unchanged.
+Shown only to identify the app; any trademark stays its owner's.

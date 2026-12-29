@@ -1,0 +1,10 @@
+SPDX-FileCopyrightText: 2026 The Matrix.org Foundation C.I.C.
+SPDX-License-Identifier: LicenseRef-Matrix-Trademark
+
+Source: https://github.com/matrix-org/matrix.org/blob/88ea24fb7df69a6f7bd6d9d6590a9d10c1d2a70a/static/branding/icons/matrix-icon.svg
+Terms: https://matrix.org/legal/trademark-policy/ and https://matrix.org/branding/
+Modified (where present): editor metadata, upstream comments, the version and xml:space attributes removed; style and CSS
+class properties written as presentation attributes (the logo lint, contract §3). The non-rendering enable-background
+style was removed. The drawing is unchanged (renders pixel-identical).
+This logo is the trademark of The Matrix.org Foundation (https://matrix.org). Use of this logo does not imply endorsement or affiliation.
+Shown only to identify the app; any trademark stays its owner's.

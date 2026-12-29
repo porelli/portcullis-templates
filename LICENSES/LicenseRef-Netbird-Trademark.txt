@@ -1,0 +1,16 @@
+Netbird and the Netbird logo belong to NetBird GmbH. The Netbird terms of service state that "all
+copyrights, trademarks, and other intellectual property rights in and relating to the Services are
+owned by or licensed to Netbird."
+
+Policies (retrieved 2026-12-28):
+- Press kit and logo usage guidelines: https://netbird.io/press
+- Terms of service: https://netbird.io/terms
+
+Relevant clauses (press kit, "Usage guidelines"):
+- Do: "Use the official Netbird logos provided in this press kit"; "Use the light logo on dark
+  backgrounds and dark logo on light backgrounds".
+- Don't: "Alter the logo colors or apply gradients not in the brand palette"; "Rotate, skew, or
+  distort the logo in any way"; "Add drop shadows, outlines, or other visual effects to the logo";
+  "Place the logo on busy or low-contrast backgrounds".
+
+Portcullis shows the unmodified logo only to identify the app in its catalog.

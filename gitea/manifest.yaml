@@ -13,6 +13,9 @@ long_description: |
   Portcullis signs people in through OpenID Connect. Only members of the access group can sign in, and members of the admin group are site administrators.
 
   With AI support on, the official Gitea MCP server lets people's AI assistants work with their repositories and issues.
+# Logo: https://github.com/go-gitea/gitea/blob/f8a668ab0c098476a47b9d96fb061fa31fec78ef/assets/logo.svg
+# Copyright, licence (MIT) and changes: logo.svg.license; the licence text is in LICENSES/.
+logo: logo.svg
 instances: multi
 
 auth:

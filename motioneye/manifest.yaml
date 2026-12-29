@@ -11,6 +11,9 @@ long_description: |
   motionEye is a web interface for the motion video surveillance software. It shows live views of network and USB cameras, detects motion, and records movies and still images with schedules.
 
   Portcullis sign-in and the access group protect the whole web interface, and motionEye's own login stays as a second step.
+# Logo: https://github.com/motioneye-project/motioneye/blob/601bcfb8cd7066f04e001d51bb8de2d7db892682/logo/logo-simple.svg
+# Copyright, licence (GPL-3.0-or-later) and changes: logo.svg.license; the licence text is in LICENSES/.
+logo: logo.svg
 instances: multi
 
 auth:

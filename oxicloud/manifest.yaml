@@ -13,6 +13,9 @@ long_description: |
   Portcullis signs people in through OpenID Connect, its only login, limited to the access group.
 
   Search finds files by their contents as well as their names (built in, always on): plain text, code, PDF and Office documents, and only files the person can open.
+# Logo: https://github.com/AtalayaLabs/OxiCloud/blob/54639d466af20334e1bab38d39133b3df14ab16e/frontend/static/logo/logo-plain.svg
+# Copyright, licence (MIT) and changes: logo.svg.license; the licence text is in LICENSES/.
+logo: logo.svg
 instances: multi
 
 auth:

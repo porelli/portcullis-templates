@@ -1,0 +1,7 @@
+SPDX-FileCopyrightText: 2017-2026 Wiki.js
+SPDX-License-Identifier: AGPL-3.0-only
+
+Source: https://github.com/requarks/wiki/blob/fe38f4c7e5a2e0a97020c03911791ec53e42fea1/frontend/public/_assets/logo-wikijs.svg
+Modified (where present): editor metadata, upstream comments, the version and xml:space attributes removed; style and CSS
+class properties written as presentation attributes (the logo lint, contract §3). The DOCTYPE was removed and a title element added. The drawing is unchanged.
+Shown only to identify the app; any trademark stays its owner's.

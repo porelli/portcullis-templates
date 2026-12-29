@@ -1,0 +1,8 @@
+SPDX-FileCopyrightText: 2023 Frédéric Guillot
+SPDX-License-Identifier: MIT
+
+Source: https://github.com/kanboard/kanboard/blob/a88788f3fca9a30c0373a0e4a21a2318c1ee4b4c/assets/img/inkscape-optimized-icon.svg
+Modified (where present): editor metadata, upstream comments, the version and xml:space attributes removed; style and CSS
+class properties written as presentation attributes (the logo lint, contract §3). The aria-label attributes of the two
+letter paths were removed. The drawing is unchanged (renders pixel-identical).
+Shown only to identify the app; any trademark stays its owner's.

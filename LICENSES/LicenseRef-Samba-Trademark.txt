@@ -1,0 +1,13 @@
+Samba logo: terms of use
+
+Owner: the Samba Team (https://www.samba.org/). The Samba project is a member project of the
+Software Freedom Conservancy (https://sfconservancy.org/projects/current/).
+
+The logo file https://www.samba.org/samba/images/samba_logo_2010_grey.svg is published on the
+project's own website without a copyright licence. Retrieved 2026-12-28, the Samba website
+(https://www.samba.org/, https://www.samba.org/samba/colophon.html) and the Software Freedom
+Conservancy's project pages (https://sfconservancy.org/projects/current/,
+https://sfconservancy.org/projects/policies/) publish no logo licence, trademark policy or brand
+guidelines for Samba, and nothing that restricts showing the logo to identify the software.
+
+Portcullis shows the unmodified logo only to identify the app in its catalog.

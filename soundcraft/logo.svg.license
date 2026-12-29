@@ -1,0 +1,7 @@
+SPDX-FileCopyrightText: 2026 ArtCraft Team and the SoundCraft contributors
+SPDX-License-Identifier: MIT OR Apache-2.0
+
+Source: https://github.com/storytold/soundcraft/blob/04d222069dc7ccc4425beaf9fcbcd2f46124bfb5/assets/app-icon/icon.svg
+Modified (where present): editor metadata, upstream comments, the version and xml:space attributes removed; style and CSS
+class properties written as presentation attributes (the logo lint, contract §3). The drawing is unchanged (renders pixel-identical).
+Shown only to identify the app; any trademark stays its owner's.

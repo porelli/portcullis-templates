@@ -1,0 +1,7 @@
+SPDX-FileCopyrightText: 2016-2025 Martin Donath
+SPDX-License-Identifier: MIT
+
+Source: https://github.com/squidfunk/mkdocs-material/blob/56b96b4d799174d48d36613d70ffac9b964171cc/src/templates/.icons/logo.svg
+Modified (where present): editor metadata, upstream comments, the version and xml:space attributes removed; style and CSS
+class properties written as presentation attributes (the logo lint, contract §3). The drawing is unchanged (renders pixel-identical).
+Shown only to identify the app; any trademark stays its owner's.

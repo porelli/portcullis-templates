@@ -13,6 +13,9 @@ long_description: |
   ESPHome devices integrate directly with Home Assistant.
 
   Portcullis sign-in and the access group protect the whole web interface. ESPHome has no users of its own, so every member can edit, compile and flash every device.
+# Logo: https://github.com/esphome/esphome.io/blob/a0ea70c657e37901fc6c6cdf39ebe0ec304924d9/public/images/logo.svg
+# Copyright, licence (CC-BY-NC-SA-4.0) and changes: logo.svg.license; the licence text is in LICENSES/.
+logo: logo.svg
 instances: multi
 
 auth:

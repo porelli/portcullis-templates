@@ -10,6 +10,9 @@ long_description: |
   NetBird is a WireGuard-based mesh VPN with zero-trust access control. Devices connect peer to peer; the management service hands out keys and access policies, and a relay helps when a direct connection isn't possible.
 
   Portcullis signs people in to the dashboard through OpenID Connect.
+# Logo: https://netbird.io/media/press/netbird-logomark-orange.svg
+# Copyright, licence (LicenseRef-Netbird-Trademark) and changes: logo.svg.license; the licence text is in LICENSES/.
+logo: logo.svg
 resources:
   min_memory_mib: 2048
 instances: multi

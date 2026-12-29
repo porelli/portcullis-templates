@@ -1,0 +1,9 @@
+SPDX-FileCopyrightText: 2016 matias porta lezcano (Glasses icon, the Noun Project, https://thenounproject.com/icon/glasses-775232/)
+SPDX-FileCopyrightText: 2020 Jason Kulatunga
+SPDX-License-Identifier: CC-BY-3.0 AND MIT
+
+Source: https://github.com/AnalogJ/scrutiny/blob/8482272d45aaf4a6a32a1585b03e07a3c79a0682/webapp/frontend/src/assets/images/logo/scrutiny-logo-dark.svg
+Attribution: "Glasses" by matias porta lezcano from the Noun Project (CC BY 3.0), credited in Scrutiny's README; Scrutiny's colour version under the repo's MIT licence.
+Modified (where present): editor metadata, upstream comments, the version and xml:space attributes removed; style and CSS
+class properties written as presentation attributes (the logo lint, contract §3). A viewBox equal to the width and height was added, and a title element. The drawing is unchanged.
+Shown only to identify the app; any trademark stays its owner's.

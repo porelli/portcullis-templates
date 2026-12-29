@@ -1,0 +1,8 @@
+SPDX-FileCopyrightText: 2017 Pi-hole
+SPDX-License-Identifier: MIT
+
+Source: https://github.com/pi-hole/graphics/blob/6e9d354cd452a3df7bbace9da3a9501ef354a099/Vortex/Vortex.svg
+Terms: https://pi-hole.net/trademark-rules-and-brand-guidelines/
+Modified (where present): editor metadata, upstream comments, the version and xml:space attributes removed; style and CSS
+class properties written as presentation attributes (the logo lint, contract §3). A title element was added. The drawing is unchanged.
+Shown only to identify the app; any trademark stays its owner's.

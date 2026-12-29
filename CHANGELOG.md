@@ -14,6 +14,55 @@ schema. One rule is new: at most 64 namespace declarations (`xmlns`, `xmlns:*`) 
 re-declared prefixes can't make the Hub's check slow; shared vectors added. Every other rule
 is unchanged. The Hub and the docs generator use the same rules.
 
+### Logos everywhere unless forbidden
+
+User ruling 2026-12-28: a template gets its project's official logo unless the project's own
+licence or trademark terms explicitly forbid showing it to identify the app in a catalog
+(terms against modification or implied endorsement are followed, not a reason to skip). This
+replaces the ux3 rule (logos only where the mark's terms are clear). 27 logos added, each the
+original mark from the project's repository at a commit or its press kit / brand page, with
+the lint's minimal cleaning (metadata, comments, hidden layers; CSS written as presentation
+attributes) and a REUSE sidecar; every one renders pixel-identical to upstream with
+rsvg-convert, except firefly-iii, whose upstream file has no viewBox (the drawing's bounding
+box was added). Marks with brand terms only use `LicenseRef-<Project>-Trademark` in
+`LICENSES/`. Home Assistant and ESPHome are CC BY-NC-SA 4.0 (non-commercial). Sources:
+
+- `adguard`: <https://github.com/AdguardTeam/AdGuardHome/blob/6da9aec3b54d59fa7f2dad2027e26fae820c9700/client_v2/public/assets/favicon.svg> (GPL-3.0-only)
+- `ai-chat`: <https://github.com/danny-avila/LibreChat/blob/8f20fb28e549949b05e8b164d8a504bc14c0951a/client/public/assets/logo.svg> (LicenseRef-LibreChat-Trademark)
+- `cloudbeaver`: <https://github.com/dbeaver/cloudbeaver/blob/45329334f3b0f33c1b21a1e954f12f8516ce42bf/webapp/packages/core-app/public/favicon.svg> (Apache-2.0)
+- `deckcraft`: <https://github.com/storytold/deckcraft/blob/322d85074e07aef96e297e3d0505e26fc5a645e8/assets/app-icon/hicolor/scalable/apps/ai.storyteller.deckcraft.svg> (MIT OR Apache-2.0)
+- `docs`: <https://github.com/squidfunk/mkdocs-material/blob/56b96b4d799174d48d36613d70ffac9b964171cc/src/templates/.icons/logo.svg> (MIT)
+- `dokuwiki`: <https://github.com/dokuwiki/dokuwiki/blob/b54fc5824810f2709b1221caf784143874a10a3d/lib/tpl/dokuwiki/images/logo.svg> (GPL-2.0-only)
+- `esphome`: <https://github.com/esphome/esphome.io/blob/a0ea70c657e37901fc6c6cdf39ebe0ec304924d9/public/images/logo.svg> (CC-BY-NC-SA-4.0)
+- `firefly-iii`: <https://github.com/firefly-iii/docs/blob/9cfdd883c2a2b6e66050d6569faf5cab0bca7df7/docs/docs/images/explanation/more-information/logo/logo.svg> (CC-BY-SA-4.0)
+- `gitea`: <https://github.com/go-gitea/gitea/blob/f8a668ab0c098476a47b9d96fb061fa31fec78ef/assets/logo.svg> (MIT)
+- `gridcraft`: <https://github.com/storytold/gridcraft/blob/5f7137ca01f4147913f3ddff728e2853d9f9bf3d/assets/app-icon/gridcraft.svg> (MIT OR Apache-2.0)
+- `homeassistant`: <https://github.com/home-assistant/assets/blob/557331a847ba4d9b91d29a12b2951ea078c896d7/logo/home-assistant-logo.zip> (member home-assistant-logomark-color-on-light.svg) (CC-BY-NC-SA-4.0)
+- `immich`: <https://github.com/immich-app/immich/blob/2de9a92fba52ee20795a4b03a9ffad5d129a5aa9/design/immich-logo.svg> (AGPL-3.0-only)
+- `kanboard`: <https://github.com/kanboard/kanboard/blob/a88788f3fca9a30c0373a0e4a21a2318c1ee4b4c/assets/img/inkscape-optimized-icon.svg> (MIT)
+- `litellm`: <https://www.litellm.ai/live/cdn.prod.website-files.com/69eb241da3f923869c226875/6abe9abc2367e992580e9e96_litellm-monogram-blue.svg> (LiteLLM brand assets, retrieved 2026-12-28) (LicenseRef-LiteLLM-Trademark)
+- `matrix`: <https://github.com/matrix-org/matrix.org/blob/88ea24fb7df69a6f7bd6d9d6590a9d10c1d2a70a/static/branding/icons/matrix-icon.svg> (LicenseRef-Matrix-Trademark)
+- `mealie`: <https://github.com/mealie-recipes/mealie/blob/d3e41582ae7e7c2fdcfa53fbdaefbbf8cce481a7/frontend/public/icons/safari-pinned-tab.svg> (AGPL-3.0-only)
+- `motioneye`: <https://github.com/motioneye-project/motioneye/blob/601bcfb8cd7066f04e001d51bb8de2d7db892682/logo/logo-simple.svg> (GPL-3.0-or-later)
+- `netbird`: <https://netbird.io/media/press/netbird-logomark-orange.svg> (Netbird press kit, retrieved 2026-12-28) (LicenseRef-Netbird-Trademark)
+- `nextcloud`: <https://github.com/nextcloud/server/blob/f2afccfd569b7c6de0234514a321409dc238dc2a/core/img/favicon.svg> (LicenseRef-Nextcloud-Trademark)
+- `oxicloud`: <https://github.com/AtalayaLabs/OxiCloud/blob/54639d466af20334e1bab38d39133b3df14ab16e/frontend/static/logo/logo-plain.svg> (MIT)
+- `pihole`: <https://github.com/pi-hole/graphics/blob/6e9d354cd452a3df7bbace9da3a9501ef354a099/Vortex/Vortex.svg> (MIT)
+- `samba`: <https://www.samba.org/samba/images/samba_logo_2010_grey.svg> (retrieved 2026-12-28; Last-Modified 2016-10-20) (LicenseRef-Samba-Trademark)
+- `scrutiny`: <https://github.com/AnalogJ/scrutiny/blob/8482272d45aaf4a6a32a1585b03e07a3c79a0682/webapp/frontend/src/assets/images/logo/scrutiny-logo-dark.svg> (CC-BY-3.0 AND MIT)
+- `soundcraft`: <https://github.com/storytold/soundcraft/blob/04d222069dc7ccc4425beaf9fcbcd2f46124bfb5/assets/app-icon/icon.svg> (MIT OR Apache-2.0)
+- `stalwart`: <https://github.com/stalwartlabs/stalwart/blob/a4e3b1edebb6ed321292b273f7e09c186f39aa1c/img/logo-red.svg> (AGPL-3.0-only)
+- `wiki`: <https://github.com/requarks/wiki/blob/fe38f4c7e5a2e0a97020c03911791ec53e42fea1/frontend/public/_assets/logo-wikijs.svg> (AGPL-3.0-only)
+- `wordcraft`: <https://github.com/storytold/wordcraft/blob/435194f7c2f1ed009e9ada47bdcf7b4780807c60/assets/app-icon/wordcraft.svg> (MIT OR Apache-2.0)
+
+Not shipped (checked 2026-12-28): Mattermost, GitLab, Grafana, Plex, Guacamole (ASF) and
+Firefox Sync (Mozilla) need written permission for this use of their logos; the ArtCraft
+shared raven (craft-anything) is under brand terms that need written permission; Actual
+Budget (white-only SVG); CADCraft (no SVG); DesignCraft, EffectCraft, FigCraft, FilmCraft,
+LightCraft, PDFCraft, PhotoCraft, TextureCraft and VectorCraft (traced SVGs of 243-486 KB,
+over the 64 KiB lint limit; still 98-198 KB after a pixel-identical svgo 4.1.0 / scour pass,
+and the only settings that get under it, svgo precision 0, visibly change the drawing).
+
 ### firefox-sync: admin UI on its own host; syncstorage-rs 0.25.1
 
 syncstorage-rs 0.24.0 → 0.25.1 (no schema change; its new FxA delete-data

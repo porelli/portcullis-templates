@@ -1,0 +1,23 @@
+Nextcloud and the Nextcloud logo are registered trademarks of Nextcloud GmbH in Germany and/or other
+countries. In the Nextcloud server repository the logo files are annotated (REUSE.toml)
+"SPDX-FileCopyrightText = 2016-2024 Nextcloud GmbH", "SPDX-License-Identifier =
+LicenseRef-NextcloudTrademarks", whose text reads: "Use of Nextcloud logos and other marks is only
+permitted under the guidelines provided by the Nextcloud GmbH. A copy can be found at
+https://nextcloud.com/trademarks/"
+
+Policy (retrieved 2026-12-28): Nextcloud trademark guidelines, last updated June 26 2024,
+https://nextcloud.com/trademarks/
+
+Relevant clauses:
+- Distributing Nextcloud server: "You can use the Nextcloud marks to identify Nextcloud for Nextcloud
+  Server downloads separately or as part of a Virtual Machine, docker image, installer, PHP server
+  package or in another form as long as you have not made any modifications to Nextcloud Server
+  itself." Pre-configuring and installing apps from the Nextcloud app store is not a modification;
+  removing or disabling default Nextcloud Hub apps, disabling the updater, or installing a custom
+  theming or authentication app not on the app store is.
+- "You are not allowed to use the Nextcloud marks for advertisement, promotion, marketing or sales
+  purposes for commercial Nextcloud services like support or hosting or development around Nextcloud
+  without permission from Nextcloud GmbH."
+
+Portcullis runs the official Nextcloud image with app-store apps only (user_oidc and, optionally,
+the full-text search apps) and shows the unmodified logo only to identify the app in its catalog.

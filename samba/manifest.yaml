@@ -11,6 +11,9 @@ long_description: |
   Samba shares folders over SMB, the file-sharing protocol of Windows, macOS and Linux. Each person gets a home folder, and as many shared folders as you add can be given to groups to read or to write. A share can be a Time Machine destination for Macs, with a private backup folder for each person.
 
   There is no web page. Each member of the access group sets their own file-share password on My apps.
+# Logo: https://www.samba.org/samba/images/samba_logo_2010_grey.svg
+# Copyright, licence (LicenseRef-Samba-Trademark) and changes: logo.svg.license; the licence text is in LICENSES/.
+logo: logo.svg
 instances: multi
 
 auth:

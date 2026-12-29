@@ -1,0 +1,23 @@
+The Matrix logo and icon are trademarks of The Matrix.org Foundation C.I.C.
+(registered in the US and the UK, with WIPO protection covering the EU and Canada).
+
+Policies (retrieved 2026-12-28):
+- Trademark policy, version 1.0.0 (March 2026): https://matrix.org/legal/trademark-policy/
+- Branding & assets: https://matrix.org/branding/
+
+Relevant clauses:
+- Trademark policy §2, approved uses without prior written permission: "Including the Foundation's
+  logos in visuals where you're truthfully referencing or linking to the Matrix protocol or the
+  products or services provided or hosted by the Foundation."
+- §4: "Use trademarks exactly as they appear in the official Foundation brand guidelines." / "Do not
+  ... Use trademarks in a way that implies the Foundation's sponsorship, endorsement, or affiliation
+  without prior written permission." / "Alter, abbreviate, or combine the Foundation's trademarks with
+  other words, symbols, or imagery, unless approved by the Foundation."
+- Branding page: "Please do not skew or alter the aspect ratio of the logos." Suggested disclaimer:
+  "This logo is the trademark of The Matrix.org Foundation. Use of this logo does not imply
+  endorsement or affiliation."
+
+This logo is the trademark of The Matrix.org Foundation (https://matrix.org). Use of this logo does
+not imply endorsement or affiliation.
+
+Portcullis shows the unmodified logo only to identify the app in its catalog.
