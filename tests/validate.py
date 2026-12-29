@@ -1044,7 +1044,7 @@ def _asset_path(t: Template, name: str) -> Optional[str]:
 
 
 def check_logo(t: Template, r: Report) -> None:
-    """logo: an SVG in the template folder, at most 64 KiB, passing the lint
+    """logo: an SVG in the template folder, at most 256 KiB, passing the lint
     (tests/svgsafe.py = the Hub's rules, shared vectors)."""
     logo = (t.manifest or {}).get("logo")
     if logo is None:
@@ -1054,7 +1054,7 @@ def check_logo(t: Template, r: Report) -> None:
         r.error(t.m_where, f"logo: file not found: {str(logo)[:80]!r}", ASSET_HINT.replace("<ext>", "svg"))
         return
     if os.path.getsize(path) > svgsafe.MAX_BYTES:
-        r.error(t.m_where, "logo: over 64 KiB", LOGO_HINT)
+        r.error(t.m_where, "logo: over 256 KiB", LOGO_HINT)
         return
     with open(path, "rb") as f:
         reason = svgsafe.check(f.read())

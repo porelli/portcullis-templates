@@ -20,11 +20,15 @@ from xml.etree import ElementTree as ET
 from defusedxml import DefusedXmlException
 from defusedxml import ElementTree as DET
 
-MAX_BYTES = 64 << 10
+MAX_BYTES = 256 << 10
 MAX_DEPTH = 64
 # At most this many use elements, and no use whose target is or contains
 # a use (fix round 1): references never chain or fan out at render time.
 MAX_USES = 32
+# At most this many namespace declarations (xmlns, xmlns:*) in a document:
+# thousands of re-declared prefixes make a check slow (the Hub copies the
+# bindings in force at each declaring element).
+MAX_NS_DECLS = 64
 
 SVG_NS = "http://www.w3.org/2000/svg"
 XLINK_NS = "http://www.w3.org/1999/xlink"
@@ -95,7 +99,7 @@ def _attr_problem(key: str, value: str) -> Optional[str]:
 def check(data: bytes) -> Optional[str]:
     """None when data is an acceptable logo, else the reason."""
     if len(data) > MAX_BYTES:
-        return "over 64 KiB"
+        return "over 256 KiB"
     if data.startswith(b"\xef\xbb\xbf"):
         return "not UTF-8"
     try:
@@ -119,6 +123,7 @@ def check(data: bytes) -> Optional[str]:
     stack: List[str] = []
     seen_root = False
     uses = 0
+    ns_decls = 0
     use_targets: List[str] = []  # the ids use elements reference, in order
     has_use = {}  # id -> the element is or contains a use
     try:
@@ -127,6 +132,9 @@ def check(data: bytes) -> Optional[str]:
         for event, item in events:
             if event == "start-ns":
                 _prefix, uri = item
+                ns_decls += 1
+                if ns_decls > MAX_NS_DECLS:
+                    return f"more than {MAX_NS_DECLS} namespace declarations"
                 if uri not in NAMESPACES:
                     return f"namespace {uri} refused"
             elif event == "pi":

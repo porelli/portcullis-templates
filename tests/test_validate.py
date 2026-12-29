@@ -6383,9 +6383,28 @@ class TestLogo(CatalogCase):
         self.rewrite_manifest("instances: multi\n", "logo: logo.svg\ninstances: multi\n")
         self.assertError(self.recheck(), "logo: file not found")
 
-    def test_over_64k(self) -> None:
-        big = SVG_OK.replace("</svg>", "<desc>" + "x" * (64 << 10) + "</desc></svg>").encode()
-        self.assertError(self.manifest_with("logo: logo.svg", logo_files(big)), "logo: over 64 KiB")
+    def test_over_256k(self) -> None:
+        big = SVG_OK.replace("</svg>", "<desc>" + "x" * (256 << 10) + "</desc></svg>").encode()
+        self.assertError(self.manifest_with("logo: logo.svg", logo_files(big)), "logo: over 256 KiB")
+
+    def test_size_cap_boundary(self) -> None:
+        # The cap is 256 KiB (262144 bytes), inclusive: 256 KiB - 1 and
+        # exactly 256 KiB pass, one byte more is refused.
+        self.assertEqual(v.svgsafe.MAX_BYTES, 262144)
+
+        def sized(n: int) -> bytes:
+            b = SVG_OK.replace("</svg>", " " * (n - len(SVG_OK)) + "</svg>").encode()
+            self.assertEqual(len(b), n)
+            return b
+
+        for n in (v.svgsafe.MAX_BYTES - 1, v.svgsafe.MAX_BYTES):
+            with self.subTest(n=n):
+                self.assertIsNone(v.svgsafe.check(sized(n)))
+                self.tearDown_dir()
+                self.assertClean(self.manifest_with("logo: logo.svg", logo_files(sized(n))))
+        self.assertEqual(v.svgsafe.check(sized(v.svgsafe.MAX_BYTES + 1)), "over 256 KiB")
+        self.tearDown_dir()
+        self.assertError(self.manifest_with("logo: logo.svg", logo_files(sized(v.svgsafe.MAX_BYTES + 1))), "logo: over 256 KiB")
 
     def test_vectors(self) -> None:
         import base64
