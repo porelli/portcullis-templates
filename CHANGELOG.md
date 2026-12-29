@@ -5,6 +5,15 @@ versioned individually; entries are dated by the commit that lands on `main`.
 
 ## Unreleased (app instances and extra domains)
 
+### Logo lint: 256 KiB cap, at most 64 namespace declarations
+
+User ruling 2026-12-28: the logo lint's size cap (contract §3) is 256 KiB (262144 bytes), up
+from 64 KiB, in `tests/svgsafe.py` (reason "over 256 KiB"), `tests/validate.py` and the
+schema. One rule is new: at most 64 namespace declarations (`xmlns`, `xmlns:*`) in a logo
+("more than 64 namespace declarations"; shipped logos have at most 2), so a large logo of
+re-declared prefixes can't make the Hub's check slow; shared vectors added. Every other rule
+is unchanged. The Hub and the docs generator use the same rules.
+
 ### firefox-sync: admin UI on its own host; syncstorage-rs 0.25.1
 
 syncstorage-rs 0.24.0 → 0.25.1 (no schema change; its new FxA delete-data
