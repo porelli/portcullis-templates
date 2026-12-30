@@ -1,0 +1,7 @@
+SPDX-FileCopyrightText: 2026 ArtCraft Team and the TextureCraft contributors
+SPDX-License-Identifier: MIT OR Apache-2.0
+
+Source: https://github.com/storytold/texturecraft/blob/74f6d77023c32594246cec1b06353d44fab1d40b/assets/app-icon/texturecraft-small.svg
+Terms: https://github.com/storytold/texturecraft/blob/74f6d77023c32594246cec1b06353d44fab1d40b/assets/app-icon/LICENSE.txt (original artwork, licensed like the rest of TextureCraft: MIT OR Apache-2.0)
+Modified: optimised: svgo 4.1.0 --multipass, precision 2. Lossless: the drawing is unchanged (renders pixel-identical, 0 pixels differ at 256 and 64 px).
+Shown only to identify the app; any trademark stays its owner's.

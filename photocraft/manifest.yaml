@@ -11,6 +11,9 @@ long_description: |
   PhotoCraft is ArtCraft's photo and image editor. It is written in Rust and compiled to WebAssembly, so it runs entirely in the browser: images stay on the person's own device and the server only serves static files.
 
   PhotoCraft is an early alpha. Portcullis sign-in and the access group are its only login.
+# Logo: https://github.com/storytold/photocraft/blob/072a1e96fe28c203818ac1e7cf00fcc3ad1ce6c0/assets/app-icon/photocraft-small.svg
+# Copyright, licence (MIT OR Apache-2.0) and changes: logo.svg.license; the licence text is in LICENSES/.
+logo: logo.svg
 instances: multi
 
 auth:

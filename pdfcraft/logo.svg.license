@@ -1,0 +1,7 @@
+SPDX-FileCopyrightText: 2026 ArtCraft Team and the PdfCraft contributors
+SPDX-License-Identifier: MIT OR Apache-2.0
+
+Source: https://github.com/storytold/pdfcraft/blob/958a19d8f0a3d418a2e5f22d94bcd54d2f7681df/assets/app-icon/pdfcraft-small.svg
+Terms: https://github.com/storytold/pdfcraft/blob/958a19d8f0a3d418a2e5f22d94bcd54d2f7681df/assets/app-icon/LICENSE.txt (original artwork, licensed like the rest of PdfCraft: MIT OR Apache-2.0)
+Modified: optimised: svgo 4.1.0 --multipass, precision 2. Lossless: the drawing is unchanged (renders pixel-identical, 0 pixels differ at 256 and 64 px).
+Shown only to identify the app; any trademark stays its owner's.

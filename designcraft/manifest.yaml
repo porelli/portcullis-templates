@@ -11,6 +11,9 @@ long_description: |
   DesignCraft is ArtCraft's page layout and design editor. It is written in Rust and compiled to WebAssembly, so it runs entirely in the browser: documents stay on the person's own device and the server only serves static files.
 
   DesignCraft is in development. Portcullis sign-in and the access group are its only login.
+# Logo: https://github.com/storytold/designcraft/blob/401d0d1788f54e631b8b5a15951e1016dfd7f0f2/assets/app-icon/designcraft-small.svg
+# Copyright, licence (MIT OR Apache-2.0) and changes: logo.svg.license; the licence text is in LICENSES/.
+logo: logo.svg
 instances: multi
 
 auth:

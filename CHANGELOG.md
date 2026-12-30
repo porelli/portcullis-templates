@@ -14,6 +14,23 @@ schema. One rule is new: at most 64 namespace declarations (`xmlns`, `xmlns:*`) 
 re-declared prefixes can't make the Hub's check slow; shared vectors added. Every other rule
 is unchanged. The Hub and the docs generator use the same rules.
 
+### Nine more ArtCraft logos
+
+With the 256 KiB cap above, the nine ArtCraft templates whose official icons are traced drawings
+ship them: each is upstream's `assets/app-icon/<app>-small.svg` at a commit, losslessly
+optimised with svgo 4.1.0 `--multipass` and precision 2 (98-198 KB, 0 pixels differ from
+upstream with rsvg-convert at 256 and 64 px), with a REUSE sidecar. Sources:
+
+- `designcraft`: <https://github.com/storytold/designcraft/blob/401d0d1788f54e631b8b5a15951e1016dfd7f0f2/assets/app-icon/designcraft-small.svg> (MIT OR Apache-2.0)
+- `effectcraft`: <https://github.com/storytold/effectcraft/blob/abfcc7cae8fd67f0f3cbaec04b14806ced3eb0cd/assets/app-icon/effectcraft-small.svg> (MIT OR Apache-2.0)
+- `figcraft`: <https://github.com/storytold/figcraft/blob/65740434d8d753db6ef353f7dc76c609207dfff3/assets/app-icon/figcraft-small.svg> (MIT OR Apache-2.0)
+- `filmcraft`: <https://github.com/storytold/filmcraft/blob/ac0624ea55d7bb2b5992c8e3d0504b272f6c3985/assets/app-icon/filmcraft-small.svg> (MIT OR Apache-2.0)
+- `lightcraft`: <https://github.com/storytold/lightcraft/blob/061a81786abcf329e36ac10b6005fd00718387cb/assets/app-icon/lightcraft-small.svg> (MIT OR Apache-2.0)
+- `pdfcraft`: <https://github.com/storytold/pdfcraft/blob/958a19d8f0a3d418a2e5f22d94bcd54d2f7681df/assets/app-icon/pdfcraft-small.svg> (MIT OR Apache-2.0)
+- `photocraft`: <https://github.com/storytold/photocraft/blob/072a1e96fe28c203818ac1e7cf00fcc3ad1ce6c0/assets/app-icon/photocraft-small.svg> (MIT OR Apache-2.0)
+- `texturecraft`: <https://github.com/storytold/texturecraft/blob/74f6d77023c32594246cec1b06353d44fab1d40b/assets/app-icon/texturecraft-small.svg> (MIT OR Apache-2.0)
+- `vectorcraft`: <https://github.com/storytold/vectorcraft/blob/a3b022d2ba7d52dd26e117f49e9627a29191d0dc/assets/app-icon/vectorcraft-small.svg> (MIT OR Apache-2.0)
+
 ### Logos everywhere unless forbidden
 
 User ruling 2026-12-28: a template gets its project's official logo unless the project's own
@@ -58,10 +75,7 @@ box was added). Marks with brand terms only use `LicenseRef-<Project>-Trademark`
 Not shipped (checked 2026-12-28): Mattermost, GitLab, Grafana, Plex, Guacamole (ASF) and
 Firefox Sync (Mozilla) need written permission for this use of their logos; the ArtCraft
 shared raven (craft-anything) is under brand terms that need written permission; Actual
-Budget (white-only SVG); CADCraft (no SVG); DesignCraft, EffectCraft, FigCraft, FilmCraft,
-LightCraft, PDFCraft, PhotoCraft, TextureCraft and VectorCraft (traced SVGs of 243-486 KB,
-over the 64 KiB lint limit; still 98-198 KB after a pixel-identical svgo 4.1.0 / scour pass,
-and the only settings that get under it, svgo precision 0, visibly change the drawing).
+Budget (white-only SVG); CADCraft (no SVG).
 
 ### firefox-sync: admin UI on its own host; syncstorage-rs 0.25.1
 
