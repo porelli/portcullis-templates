@@ -571,6 +571,13 @@ jobs:
           ref: ${{ needs.gate.outputs.checkout_ref }}
           persist-credentials: false
 
+      # Core's Traefik publishes the runner's :80 / :443: fail in seconds
+      # when anything listens there already (GitHub's outbound-proxy on
+      # 127.0.0.2:443: ci-flake-rerun.yml re-runs the job), not at the
+      # stack start minutes later. A byte copy of core's.
+      - name: Pre-check ports 80 / 443
+        run: bash .github/ci/port443-precheck.sh
+
       - name: Verify tested commit
         if: needs.gate.outputs.expect_sha != ''
         env:
